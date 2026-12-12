@@ -4,7 +4,7 @@
 
 <h1 align="center">NEXUS</h1>
 <p align="center"><strong>개복디 넥서스 · 유닛도감 / 체크리스트 / 빌더 / 명예의 전당</strong></p>
-<p align="center"><sub>by VAERON · 버전 V1</sub></p>
+<p align="center"><sub>by VAERON · 버전 V2</sub></p>
 <p align="center"><a href="https://nxsweb.github.io/site/"><strong>웹사이트 바로가기</strong></a> · <a href="./RELEASE_NOTES.md">릴리즈노트</a></p>
 
 ---
@@ -349,7 +349,7 @@ Worker API와 D1은 정적 웹 원본과 별도로 관리합니다.
 
 ## 버전 및 캐시
 
-GitHub Pages판 웹의 릴리스는 **V1**이며 배포 ZIP과 압축 해제 폴더는 `NEXUS-V1`으로 표기합니다. 두 웹의 화면과 리소스 캐시에 `V1`를 사용합니다. 프리셋 관리 버전은 4이며 독립적으로 관리합니다.
+GitHub Pages판 웹의 릴리스는 **V2**이며 배포 ZIP과 압축 해제 폴더는 `NEXUS-V2`으로 표기합니다. 두 웹의 화면과 리소스 캐시에 `V2`를 사용합니다. 프리셋 관리 버전은 4이며 독립적으로 관리합니다.
 
 변경 사항은 [RELEASE_NOTES.md](./RELEASE_NOTES.md)에서 확인할 수 있습니다.
 
