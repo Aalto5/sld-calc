@@ -112,17 +112,13 @@
 .nx-admin .nx-admin-category-tabs>button[aria-pressed=true] {
   border-bottom-color:var(--admin-blue); color:var(--admin-ink); font-weight:650;
 }
-.nx-admin .nx-admin-scopes>button { padding-inline:8px; min-height:34px; }
 .nx-admin-category-tabs .nx-admin-icon { width:14px; height:14px; }
 .nx-admin-category-tabs [aria-pressed=true] .nx-admin-icon { color:var(--admin-blue); }
-.nx-admin .nx-admin-scopes [data-admin-category=deletion][aria-pressed=true] { border-bottom-color:var(--admin-gold); }
 .nx-admin-management-tabs #nxAdminPendingBadge { color:var(--admin-gold); }
 .nx-admin-event-entry,.nx-admin-request { padding-block:var(--admin-row-pad); border-bottom:1px solid var(--admin-rule); }
 
 .nx-admin-event-entry { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:0 8px; }
 .nx-admin-event-entry>.nx-admin-detail { grid-column:1/-1; border-top:1px solid var(--admin-rule); margin-top:10px; padding-top:12px; }
-.nx-admin-event-author { flex-direction:column; align-items:flex-start; gap:2px; overflow-wrap:anywhere; }
-.nx-admin-event-author[data-unread=true] { color:var(--admin-blue); }
 .nx-admin .nx-admin-event-head,.nx-admin .nx-admin-event,.nx-admin .nx-admin-request-main {
   display:grid; align-items:center;
   width:100%; text-align:left; gap:8px; min-height:40px; padding:0 6px; border-radius:0;
@@ -159,7 +155,7 @@
 .nx-admin :is([data-kind=deletion],[data-kind=outage],[data-test-icon=deletion],[data-test-icon=outage]) { --kind-color:var(--admin-gold); }
 .nx-admin :is([data-kind=error],[data-kind=restriction-add],[data-test-icon=error],[data-test-icon=restriction-add]) { --kind-color:var(--admin-red); }
 .nx-admin :is([data-kind=feedback],[data-test-icon=feedback]) { --kind-color:var(--admin-blue); }
-.nx-admin :is(.nx-admin-event-title:not(.nx-admin-event-author),[data-test-icon],.nx-admin-option[data-kind]),.nx-admin [data-kind] .nx-admin-icon,.nx-admin [data-test-icon] .nx-admin-icon { color:var(--kind-color,var(--admin-muted)); }
+.nx-admin :is(.nx-admin-event-title,[data-test-icon],.nx-admin-option[data-kind]),.nx-admin [data-kind] .nx-admin-icon,.nx-admin [data-test-icon] .nx-admin-icon { color:var(--kind-color,var(--admin-muted)); }
 .nx-admin-event-description { flex:1 1 100%; white-space:pre-wrap; }
 .nx-admin .nx-admin-event { font-size:13px; line-height:1.3; }
 .nx-admin-deletion-state { flex:none; font-size:11px; font-weight:600; color:var(--admin-muted); white-space:nowrap; }
@@ -167,7 +163,7 @@
 .nx-admin-deletion-state[data-result=approve] { color:var(--admin-green); }
 .nx-admin-deletion-state[data-result=reject] { color:var(--admin-red); }
 .nx-admin-event time,.nx-admin-request-main time { font-size:12px; color:var(--admin-muted); white-space:nowrap; }
-.nx-admin .nx-admin-event-title[data-unread=true] { font-weight:800; text-decoration:underline; text-underline-offset:3px; }
+.nx-admin .nx-admin-event-title[data-unread=true] { font-weight:800; }
 .nx-admin-filters,.nx-admin-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
 .nx-admin-filters { flex-wrap:nowrap; gap:6px; margin-bottom:14px; }
 .nx-admin .nx-admin-control,.nx-admin-filters .nx-admin-search {
@@ -521,8 +517,6 @@
   .nx-admin .nx-admin-focus-bar button { height:var(--admin-action-height); min-height:var(--admin-action-height); }
   .nx-admin .nx-admin-event,.nx-admin .nx-admin-request-main { min-height:44px; }
   .nx-admin .nx-admin-category-tabs>button { min-height:36px; }
-  .nx-admin-scopes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; }
-  .nx-admin .nx-admin-scopes>button { padding-inline:2px; white-space:nowrap; }
   .nx-admin .nx-admin-list-toolbar { margin:4px 0 6px; }
   .nx-admin-filters { margin-bottom:8px; }
   .nx-admin .nx-admin-page-footer .nx-admin-pagination { padding:5px 8px; }

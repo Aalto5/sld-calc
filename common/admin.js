@@ -7,15 +7,18 @@
   const authButtons = dialog.querySelectorAll('[data-admin-action="logout"],.nx-admin-bar [data-admin-action="status"]');
   const scroll = panel.querySelector('.nx-admin-scroll');
   const countFields = dialog.querySelectorAll('[data-admin-count]');
-  const alertCategories = dialog.querySelectorAll('.nx-admin-scopes [data-admin-category]');
   const lockedControls = dialog.querySelectorAll('button[data-admin-check],button[data-admin-test],button[data-admin-action="emergency"]');
   const eventKinds = {record:'기록 등록',deletion:'삭제 요청',feedback:'건의사항',outage:'시스템 장애',recovery:'시스템 복구',error:'시스템 오류','restriction-add':'제한 등록','restriction-release':'제한 해제'};
   const deletionLabels = {pending:'승인 대기',approve:'승인 완료',reject:'반려',cancel:'취소',unknown:'상태 미확인'};
   const serviceIcons = {"Worker":"server","D1":"database","Blizzard":"globe","Discord":"feedback","Cron":"clock","비상 인증":"key"};
-  const eventIcons = {"record":"record","deletion":"deletion","feedback":"feedback","outage":"outage","recovery":"recovery","error":"error","restriction-add":"lock","restriction-release":"unlock"};
-  const categoryIcons = {all:"bell",record:"record",deletion:"deletion",feedback:"feedback",restriction:"lock",system:"activity"};
+  const eventIcons = {"record":"record","deletion":"deletion","feedback":"feedback","outage":"outage","recovery":"recovery","error":"error","restriction-add":"lock","restriction-release":"unlock","restriction":"lock","system":"activity"};
   const systemKinds = new Set(["error","outage","recovery"]);
-  const restrictionKinds = new Set(["restriction-add","restriction-release"]);
+  const eventOptions = [
+    ['all','전체 알림'],['record',eventKinds.record],['deletion',eventKinds.deletion],
+    ...Object.entries(deletionLabels).map(([key,label])=>['deletion:'+key,'삭제 요청 · '+label]),
+    ['feedback',eventKinds.feedback],['restriction','이용 제한'],['restriction-add',eventKinds['restriction-add']],['restriction-release',eventKinds['restriction-release']],
+    ['system','시스템 상태'],...Array.from(systemKinds,key=>[key,eventKinds[key]])
+  ];
   const glyphPaths = {
     "close":"M6 6 L18 18 M18 6 L6 18",
     "lock":"M6 11 H18 V21 H6 Z M8 11 V7 A4 4 0 0 1 16 7 V11",
@@ -66,7 +69,7 @@
   const pollIntervalMs = 30_000;
 
   function initialState() {
-    return {counts:null,activity:null,summaryAt:null,feedAt:0,kind:"all",subkind:"all",unreadOnly:false,statuses:[],statusAt:0,cursor:null,unread:new Set(),checks:new Map(),
+    return {counts:null,activity:null,summaryAt:null,feedAt:0,kind:"all",unreadOnly:false,statuses:[],statusAt:0,cursor:null,unread:new Set(),checks:new Map(),
       management:'records',lists:{},listCache:new Map(),requestHistory:false,feedbackHistory:false,feedbackFocus:null,decision:null,historyRemoval:null,showingChecks:false,activeCheck:false,openedEvent:null,moderation:moderationState()};
   }
   function element(tag, value, className) {
@@ -239,10 +242,9 @@
     if(value==='records')selectManagement(state.management);
     if(value==='restrictions')void loadModeration(value);
   }
-  function changeCategory(category,quick=false) {
-    const kind=category==='unread'?'all':systemKinds.has(category)?'system':category;
-    closeKindMenu();clearTimeout(searchTimer);state.subkind=systemKinds.has(category)?category:'all';state.kind=kind;state.openedEvent=null;
-    if(quick||category==='all'){get('nxAdminEventSearch').value='';state.unreadOnly=category==='unread';}
+  function openAlertFilter(category) {
+    closeKindMenu();clearTimeout(searchTimer);state.kind=category==='unread'?'all':category;
+    get('nxAdminEventSearch').value='';state.unreadOnly=category==='unread';
     if(tab!=='events')selectTab('events',true);
     void loadEvents(1);
   }
@@ -437,22 +439,14 @@
     if(view==='records'){filter.disabled=sort.disabled=state.moderation.busy;}
     clear.hidden=!form.elements.q.value;
   }
-  function kindOptions() {
-    const kinds=state.kind==='all'?Object.keys(eventKinds):state.kind==='system'?[...systemKinds]:state.kind==='restriction'?[...restrictionKinds]:[];
-    const options=state.kind==='deletion'?Object.entries(deletionLabels):kinds.map(key=>[key,eventKinds[key]]);
-    return options.length?[['all','전체 분류'],...options]:[];
-  }
   function closeKindMenu(restore=false) {
     kindMenu.hidden=true;const anchor=menuAnchor;menuAnchor=null;anchor?.setAttribute('aria-expanded','false');
     if(restore&&anchor&&!anchor.hidden)anchor.focus();
   }
   function renderKindFilter() {
-    const options=kindOptions();kindTrigger.hidden=!options.length;
-    if(!options.some(([key])=>key===state.subkind))state.subkind='all';
-    const label=options.find(([key])=>key===state.subkind)?.[1]||'전체 분류';
+    const label=eventOptions.find(([key])=>key===state.kind)?.[1]||'전체 알림';
     kindTrigger.replaceChildren(element('span',label),icon('chevron'));
     kindTrigger.setAttribute('aria-label','알림 분류: '+label);
-    if(!options.length&&menuAnchor===kindTrigger)closeKindMenu();
   }
   function positionOverlay(overlay,anchor,preferAbove=false) {
     const a=anchor.getBoundingClientRect(),d=dialog.getBoundingClientRect();
@@ -479,7 +473,7 @@
     const item=kindMenu.querySelector('[aria-selected=true]')||kindMenu.firstElementChild;item?.focus({preventScroll:true});
     if(item)kindMenu.scrollTop=Math.max(0,item.offsetTop-kindMenu.clientHeight+item.offsetHeight+4);
   }
-  function openKindMenu(){openOptions(kindTrigger,kindOptions(),state.subkind,value=>{state.subkind=value;state.openedEvent=null;void loadEvents(1);});}
+  function openKindMenu(){openOptions(kindTrigger,eventOptions,state.kind,value=>{clearTimeout(searchTimer);state.kind=value;void loadEvents(1);});}
   // Alert Center (read-only journal).
   function hideTooltip(){tooltip.hidden=true;}
   function showTooltip(target){
@@ -487,8 +481,7 @@
     tooltip.textContent=target.dataset.adminTooltip;tooltip.hidden=false;positionOverlay(tooltip,target,true);
   }
   function renderEvents() {
-    const kind=state.kind,data=listState('events');
-    for(const control of alertCategories)control.setAttribute('aria-pressed',String(control.dataset.adminCategory===kind));
+    const data=listState('events');
     renderKindFilter();renderSort(get('nxEventSort'),data);
     get('nxAdminUnreadOnly').setAttribute('aria-pressed',String(state.unreadOnly));
     get('nxAdminClearSearch').hidden=!get('nxAdminEventSearch').value;
@@ -496,7 +489,7 @@
     renderPagination(get('nxEventPages'),data,page=>void loadEvents(page));
     if(!data.rows.length){root.append(emptyMessage(data.loading?'조회 중…':data.loaded?'표시할 알림이 없습니다.':'알림 조회 대기 중'));return;}
     const header=element('div',undefined,'nx-admin-event-head');
-    header.append(element('span','No','nx-admin-row-number'),element('span',kind==='feedback'?'작성자':'분류'),element('span',kind==='feedback'?'제목':'내용'),element('span','수신 시각'));root.append(header);
+    header.append(element('span','No','nx-admin-row-number'),element('span','분류'),element('span','내용'),element('span','수신 시각'));root.append(header);
     for(const [index,event] of data.rows.entries()){
       const presentation=eventPresentation(event),expandable=eventCanExpand(event,presentation),expanded=expandable&&state.openedEvent===event.id,unread=state.unread.has(event.id);
       const entry=element('article',undefined,'nx-admin-event-entry'),row=expandable||unread?button('',()=>openEvent(event),'nx-admin-event'):element('div',undefined,'nx-admin-event');
@@ -504,22 +497,23 @@
       if(expandable)row.setAttribute('aria-expanded',String(expanded));
       if(expandable||unread)row.setAttribute('aria-label',(eventKinds[event.kind]||'운영 알림')+' · '+presentation.title+(unread?' · 미확인 · 읽음 처리':''));
       const title=element('strong',eventKinds[event.kind]||'운영 알림','nx-admin-event-title');title.dataset.kind=event.kind;
-      if(kind==='feedback'){title.classList.add('nx-admin-event-author');title.textContent=presentation.author||'작성자 기록 없음';title.append(element('small',presentation.handle));}else title.prepend(icon(eventIcons[event.kind]));
+      title.prepend(icon(eventIcons[event.kind]));
       if(state.unread.has(event.id))title.dataset.unread='true';
       const content=element('span',undefined,'nx-admin-event-content');content.append(element('span',presentation.title,'nx-admin-event-description'));
-      if(event.kind==='feedback'&&kind!=='feedback'&&!expandable&&presentation.detail)content.append(element('small',presentation.detail.replace(/\n+/g,' · ')));
+      if(event.kind==='feedback'&&!expandable&&presentation.detail)content.append(element('small',presentation.detail.replace(/\n+/g,' · ')));
       if(event.kind==='deletion'){const result=event.deletionState||'unknown',label=element('span',deletionLabels[result],'nx-admin-deletion-state');label.dataset.result=result;content.append(label);}
       const time=element('time',formatDate(event.createdAt));if(Number.isFinite(Number(event.createdAt))&&Number.isFinite(new Date(Number(event.createdAt)).getTime()))time.dateTime=new Date(Number(event.createdAt)).toISOString();
       row.append(element('span',String(listNumber(data,index)),'nx-admin-row-number'),title,content,time);entry.append(row);
-      if(expanded){const detail=element('div',undefined,'nx-admin-detail');const text=kind==='feedback'&&event.kind==='feedback'?presentation.body:presentation.detail;if(text)detail.append(element('p',text));detail.append(element('p',formatDate(event.createdAt,true),'nx-admin-muted'));entry.append(detail);}
+      if(expanded){const detail=element('div',undefined,'nx-admin-detail');if(presentation.detail)detail.append(element('p',presentation.detail));detail.append(element('p',formatDate(event.createdAt,true),'nx-admin-muted'));entry.append(detail);}
       root.append(entry);
     }
   }
   async function loadEvents(page=listState('events').page,preserve=false){
     if(!token())return;
     const data=listState('events'),epoch=generation;
-    data.page=page;data.q=get('nxAdminEventSearch').value.trim();data.filter=state.subkind;data.loading=true;if(!preserve)state.openedEvent=null;
-    const extra={scope:state.kind},body=state.unreadOnly?{ids:[...state.unread]}:undefined;
+    const [scope,filter='all']=state.kind.split(':');
+    data.page=page;data.q=get('nxAdminEventSearch').value.trim();data.filter=filter;data.loading=true;if(!preserve)state.openedEvent=null;
+    const extra={scope},body=state.unreadOnly?{ids:[...state.unread]}:undefined;
     const serial=data.serial+1;if(!preserve)renderEvents();
     try{await fetchList('events',extra,body);}
     catch(error){if(active(epoch)&&data.serial===serial)note('nxAdminEventNote',error.message,'error');}
@@ -1207,8 +1201,7 @@
     const button=event.target.closest('button');
     if(event.target===dialog||button?.hasAttribute('data-admin-close')){logout();dialog.close();return;}
     if(!button||!token())return;
-    if(button.dataset.adminCategory){changeCategory(button.dataset.adminCategory);return;}
-    if(button.dataset.adminFilter){changeCategory(button.dataset.adminFilter,true);return;}
+    if(button.dataset.adminFilter){openAlertFilter(button.dataset.adminFilter);return;}
     if(button.dataset.adminTab){openTab(button.dataset.adminTab,true);return;}
     if(button.dataset.managementTab){selectManagement(button.dataset.managementTab);return;}
     if(button.dataset.restrictionUnit){state.moderation.unit=button.dataset.restrictionUnit;renderModeration('restrictions');return;}
@@ -1270,7 +1263,6 @@
   window.addEventListener('pagehide',()=>logout());
   window.addEventListener('pageshow',event=>{if(event.persisted)logout();});
   try{sessionStorage.removeItem('nexus.hall.admin.v1');}catch{/* Credentials never use web storage. */}
-  for(const control of alertCategories)control.prepend(icon(categoryIcons[control.dataset.adminCategory]));
   for(const control of dialog.querySelectorAll('[data-management-tab]'))control.prepend(icon({records:'database',deletions:'deletion',feedback:'feedback'}[control.dataset.managementTab]));
   for(const title of dialog.querySelectorAll('[data-test-icon]'))title.prepend(icon(eventIcons[title.dataset.testIcon]||'key'));
   for(const [control,name] of [[get('nxAdminUnreadOnly'),'unread'],[get('nxAdminMarkAll'),'double-check'],[dialog.querySelector('[data-admin-action=reset-feed]'),'sync']])control.append(icon(name));
