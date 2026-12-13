@@ -117,6 +117,8 @@ div:where(#buildDirectBody).is-mobile .trait-preset-community .btn svg{width:14p
 div:where(#buildDirectBody) .trait-preset-community:not(:has(button:not([hidden]))){display:none;}
 div:where(#buildDirectBody) .trait-preset-community .btn{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;height:40px;margin:0;padding:4px 6px;border-radius:8px;border:1px solid #405163;background:var(--ui-button-bg);color:#b4dafa;font-size:calc(12px * var(--app-font-scale));white-space:nowrap;}
 div:where(#buildDirectBody) .trait-preset-community .btn[hidden]{display:none;}
+div:where(#buildDirectBody):is(.is-tablet,.is-mobile) .trait-preset-community #adminOpen,div:where(#buildDirectBody).is-mobile .trait-preset-community #hofOpen{display:none;}
+div:where(#buildDirectBody).is-mobile .trait-preset-community:has(#traitPresetFeedbackOpen[hidden]),div:where(#buildDirectBody).is-tablet .trait-preset-community:not(:has(:is(#hofOpen,#traitPresetFeedbackOpen):not([hidden]))){display:none;}
 div:where(#buildDirectBody) .trait-preset-community #hofOpen{color:#e6c68f;border-color:#695735;}
 div:where(#buildDirectBody) .trait-preset-community svg{width:18px;height:18px;flex:none;}
 div:where(#buildDirectBody) .trait-preset-community #adminOpen span{white-space:normal;line-height:1.1;text-align:center;}
