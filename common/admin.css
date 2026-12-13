@@ -90,7 +90,7 @@
 }
 .nx-admin-service-row:last-child { border-bottom:0; }
 .nx-admin-service-row strong,.nx-admin-event-title { display:flex; align-items:center; gap:6px; font-size:13px; }
-.nx-admin-overview { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nx-admin-overview { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .nx-admin-service-state { font-size:12px; white-space:nowrap; }
 .nx-admin-service-state::before { content:""; display:inline-block; width:5px; height:5px; margin-right:5px; vertical-align:2px; border-radius:50%; background:currentColor; }
 .nx-admin [data-state=ok] { color:var(--admin-green); }

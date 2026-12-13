@@ -274,7 +274,6 @@
       let detail=detailText(item.detail);
       if(detail.startsWith(title+' · '))detail=detail.slice(title.length+3);
       const line=element('div',undefined,'nx-admin-service-row');
-      line.dataset.adminTooltip=detail;
       const label=element('strong',title);
       label.prepend(icon(serviceIcons[item.name]));
       const overview=element('small',undefined,'nx-admin-overview');
