@@ -37,6 +37,12 @@ GitHub Pages serves the repository at `https://nxsweb.github.io/site/`. It has n
 the build writes one copy of the SPA shell per route (`index.html`, `checklist.html`,
 `builder.html`, `popout/materials.html`) plus `404.html`.
 
+The paths below use the mount `/site/`. A fork or a renamed repository is served at a different
+path: `node scripts/build.mjs --mount /<repo>/` (or `NEXUS_PAGES_MOUNT`) changes it, and the
+deploy workflow passes the path from the repository's Pages settings, so it works unchanged on
+any fork. `assemble-pages.mjs` reads the mount from `dist/client/version.json`; for
+`serve.mjs`, pass the same `--mount`.
+
 | Layout | App | Legacy site |
 |---|---|---|
 | `preview` (default) | `/site/next/` | `/site/` (unchanged URLs) |

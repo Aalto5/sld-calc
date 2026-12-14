@@ -2,7 +2,8 @@
 //
 //   node scripts/assemble-pages.mjs [--out dist/pages] [--mount /site/]
 //
-// The layout is read from dist/client/version.json, written by scripts/build.mjs:
+// The layout and the mount (default: the one the build used) are read from
+// dist/client/version.json, written by scripts/build.mjs:
 //   preview  legacy at <mount>, app at <mount>next/
 //   cutover  app at <mount>, legacy at <mount>legacy/
 import fs from 'node:fs'
@@ -24,14 +25,13 @@ const LEGACY_ENTRIES = ['index.html', 'nexus', 'build', 'common', 'asset/brand',
 const ROOT_ONLY = ['googlec03dd31e5a5edd69.html']
 
 const outDir = path.resolve(appDir, argValue('--out', 'dist/pages'))
-const mount = argValue('--mount', '/site/')
-
 const versionFile = path.join(clientDir, 'version.json')
 if (!fs.existsSync(versionFile)) {
   console.error('[pages] dist/client/version.json is missing; run `pnpm build` first.')
   process.exit(1)
 }
 const info = JSON.parse(fs.readFileSync(versionFile, 'utf8'))
+const mount = argValue('--mount', info.mount ?? '/site/')
 
 function underMount(base, label) {
   if (!base.startsWith(mount)) {

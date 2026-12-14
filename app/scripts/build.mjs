@@ -1,9 +1,11 @@
 // Production build: `vite build` (TanStack Start SPA mode), then turn dist/client into a
 // static site GitHub Pages can serve under the app base.
 //
-//   node scripts/build.mjs [--layout preview|cutover]
+//   node scripts/build.mjs [--layout preview|cutover] [--mount /site/]
 //
-// The layout picks NEXUS_APP_BASE / NEXUS_LEGACY_BASE unless they are set explicitly.
+// The mount is the URL path Pages serves the repository at: /<repo>/ for a project site, / for
+// a user site or a custom domain. The layout places the app and the legacy site under it, and
+// picks NEXUS_APP_BASE / NEXUS_LEGACY_BASE unless they are set explicitly.
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,14 +15,20 @@ import { STATIC_ROUTES, routeToHtmlFile } from './static-routes.mjs'
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const clientDir = path.join(appDir, 'dist/client')
 
-const LAYOUTS = {
-  preview: { appBase: '/site/next/', legacyBase: '/site/' },
-  cutover: { appBase: '/site/', legacyBase: '/site/legacy/' },
-}
-
 function argValue(name) {
   const index = process.argv.indexOf(name)
   return index >= 0 ? process.argv[index + 1] : undefined
+}
+
+function normalizeMount(value) {
+  const trimmed = value.trim().replace(/^\/+|\/+$/g, '')
+  return trimmed ? `/${trimmed}/` : '/'
+}
+
+const mount = normalizeMount(argValue('--mount') ?? process.env.NEXUS_PAGES_MOUNT ?? '/site/')
+const LAYOUTS = {
+  preview: { appBase: `${mount}next/`, legacyBase: mount },
+  cutover: { appBase: mount, legacyBase: `${mount}legacy/` },
 }
 
 function gitShortSha() {
@@ -47,7 +55,7 @@ const env = {
   NEXUS_BUILD_ID: process.env.NEXUS_BUILD_ID ?? `${stamp}-${gitShortSha()}`,
 }
 
-console.log(`[nexus] building layout=${layoutName} app=${env.NEXUS_APP_BASE} legacy=${env.NEXUS_LEGACY_BASE} build=${env.NEXUS_BUILD_ID}`)
+console.log(`[nexus] building layout=${layoutName} mount=${mount} app=${env.NEXUS_APP_BASE} legacy=${env.NEXUS_LEGACY_BASE} build=${env.NEXUS_BUILD_ID}`)
 fs.rmSync(path.join(appDir, 'dist'), { recursive: true, force: true })
 const viteBin = path.join(appDir, 'node_modules/.bin/vite')
 const result = spawnSync(viteBin, ['build'], { cwd: appDir, env, stdio: 'inherit' })
@@ -70,6 +78,7 @@ const versionInfo = {
   version: env.NEXUS_APP_VERSION,
   buildId: env.NEXUS_BUILD_ID,
   layout: layoutName,
+  mount,
   appBase: env.NEXUS_APP_BASE,
   legacyBase: env.NEXUS_LEGACY_BASE,
 }

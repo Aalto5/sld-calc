@@ -4,16 +4,17 @@
 # the repository's Settings → Pages → Source to "GitHub Actions"; until then the site keeps
 # being served from the main branch as before, and this workflow cannot deploy.
 #
-# Layouts (see app/README.md):
-#   preview  legacy site at /site/, new app at /site/next/  (safe first step)
-#   cutover  new app at /site/, legacy site at /site/legacy/
+# The site's path comes from the repository's Pages settings: /<repo>/ for a project site
+# (/site/ for nxsweb/site), / for a user site or a custom domain. Layouts (see app/README.md):
+#   preview  legacy site at <path>, new app at <path>next/  (safe first step)
+#   cutover  new app at <path>, legacy site at <path>legacy/
 name: Deploy to GitHub Pages
 
 on:
   workflow_dispatch:
     inputs:
       layout:
-        description: 'preview = app at /site/next/; cutover = app at /site/, legacy at /site/legacy/'
+        description: 'preview = app at <path>next/; cutover = app at <path>, legacy at <path>legacy/'
         type: choice
         options: [preview, cutover]
         default: preview
@@ -46,7 +47,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - run: node scripts/build.mjs --layout ${{ inputs.layout }}
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: node scripts/build.mjs --layout ${{ inputs.layout }} --mount "${{ steps.pages.outputs.base_path }}/"
       - run: node scripts/assemble-pages.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
