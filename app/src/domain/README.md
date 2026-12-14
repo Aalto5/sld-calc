@@ -25,6 +25,7 @@ the same toasts as legacy, quirks included. The differential tests run the real 
 | `presets.ts` | preset book, targets, usage sync, `runPreset` | app.js §04 |
 | `persistence.ts` | `nexusSaveData` and `nexusFavorites` parse/serialize, sanitize | app.js §03 |
 | `reconcile.ts` | the state part of the update pipeline | `debouncedUpdateAllPanels` + `saveNexusState` |
+| `checklist.ts` | the checklist board as a model, recipe rows, card notes, group collapse | checklist.js §02–§05; app.js `formatRecipe`, `getUnitCardNotesHtml`, `updateBoardPanel` |
 
 ## State and context
 
@@ -166,6 +167,44 @@ used the option's text, i.e. the English name while English is displayed),
   `getPresetCommandTargets`, `isPresetActiveInCart`, `getCartPresetUnitQty`,
   `isTargetCoveredByHigherTarget`.
 
+## Checklist model
+
+`buildChecklistModel(ctx, snapshot, calc, { tracked, pageSize })` computes everything legacy
+`updateChecklist` (with `renderChecklist`, `updateEmptyMsg`, `updateHideCompletedBtn` and the
+tracking banner) writes into `#checklistContent`. `ctx.view` must be `'checklist'`; `calc` is the
+snapshot's requirements (what `reconcile` returns); `tracked` is legacy `_currentHighlight`;
+`pageSize` is `CHECKLIST_PAGE_SIZE` (6), or `CHECKLIST_MOBILE_PAGE_SIZE` (2) while
+`CHECKLIST_MOBILE_PAGING_QUERY` matches (legacy re-renders on its change). Texts are the legacy
+Korean; numbers stay numbers and separate text nodes stay separate pieces.
+
+- `restoreLevels` (legacy `_unitRestoreLevels`, its insertion order) is what `completeGroup`,
+  `resetGroupCompleted` and `getGroupActionCounts` take; `nativeLevels` sorts 히든 재료.
+- `groups` (GROUP_DEFS order): `shown`, `collapseOverride`, `count` (`'{done} / {total}'`),
+  `complete` / `restore` buttons (count, disabled, label, description, status, title), `slots`
+  in display order, `pages`, and `unpaged` (hidden cards kept out of the pages while tracking).
+- each slot: grid, level, kind, `needed`, the class flags (`completed`/has-target, `finalGoal`,
+  `directMaterial`, `materialReady`, `highlighted`), `hidden`, the track button, `usage`
+  entries, `conditions`, `recipe` (`multi`, the tab `meta`, the goal block `countText`, rows),
+  `notes`, `essence` (final goals) and the `craft` row.
+- board: `empty`, `trackingBanner`, `hideCompleted`, `highlightMode`.
+
+`buildRecipeRows(cat, unit, multi)` is legacy `formatRecipe` as data for every mode (checklist
+rows, unit-card badges, stacked rows of 데하카고치/데하카의오른팔); the markup per mode is in the
+`RecipeRows` doc comment. `getUnitCardNotes(cat, id)` is `getUnitCardNotesHtml` (unit cards use
+both too). `formatConditionText` is the legacy join with `' · '`. `CHECKLIST_TEXT` holds the
+fixed UI texts.
+
+UI state stays in the UI: each card's detail tab (legacy `data-detail-view`, kept across
+updates), the 300 ms complete lock, the 4 s group-complete confirmation (pending label and
+title in `CHECKLIST_TEXT`; while pending legacy keeps the pending title, and when the timer
+expires it shows the bare `description` until the next update), the scroll position, and the
+group collapse. Collapse is a reducer over `ChecklistCollapse` (`.collapsed`, grid hidden, icon
+turned, per group): `createChecklistCollapse()`, `toggleChecklistGroup` on a title click,
+`trackChecklistCollapse(prev, next)` when the tracked uid changes (snapshot on the first
+track), and `applyChecklistCollapse(state, model)` exactly once per legacy update (new model),
+which writes the overrides into the state (they stick) and restores the snapshot on the first
+update without tracking.
+
 ## Timing that stays in the UI
 
 - Stepper: pointerdown runs tick 1 at once, tick 2 after 400 ms, then every 75 ms, 70 ms, …
@@ -233,8 +272,19 @@ and retained keep their qty until the clamp; unknown ids are dropped, restricted
   that produces `restoreLevels`.
 - An empty uid on the cart's remove buttons is ignored inside the operation (legacy's click
   switch checked it).
+- Checklist model: an id listed both as selected and completed target is classified once
+  (legacy processed its card twice; a sanitized state never has one). Recipe parts of an
+  unknown grade get color `''` where legacy wrote `color:undefined` (no such grade in the data).
 
 ## Tests
+
+- `tests/e2e/checklist-model.spec.ts` (Playwright, `E2E_PORT=3102 npx playwright test
+  tests/e2e/checklist-model.spec.ts`): the checklist model against the real legacy DOM at
+  `/site/`, desktop (pages of 6) and phone (pages of 2). A test-only init script keeps the
+  context legacy passes to the checklist factory; seeds are written into its Maps and the real
+  update pipeline runs; tracking and group toggles go through the real click listener. Every
+  step compares the whole board, `_unitRestoreLevels` and the collapse reducer. Size via
+  `CHECKLIST_SEQUENCES` / `CHECKLIST_STEPS`.
 
 - Per module (`*.test.ts` next to the code) and `tests/unit/nexus-ops.test.ts`: every
   operation on seeded states against its legacy entry point, state and effects (update

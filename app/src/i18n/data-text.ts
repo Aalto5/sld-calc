@@ -6,7 +6,7 @@
  */
 import { useSelector } from '@tanstack/react-store'
 import { createTranslator, type DictionaryTranslator, type TextTranslator } from './engine'
-import { languageStore, type LanguageState } from './language'
+import { languageStore, type LanguageState, type LegacyDictionary } from './language'
 
 const identity: TextTranslator = (text) => text
 
@@ -14,14 +14,19 @@ const identity: TextTranslator = (text) => text
 // language switches.
 const translators = new WeakMap<object, DictionaryTranslator>()
 
-function translatorFor(state: LanguageState): TextTranslator {
-  if (state.lang !== 'en' || !state.dictionary) return identity
-  let translator = translators.get(state.dictionary)
+/** The shared translator of a dictionary (also used by the nexus store for search keys). */
+export function getDictionaryTranslator(dictionary: LegacyDictionary): DictionaryTranslator {
+  let translator = translators.get(dictionary)
   if (!translator) {
-    translator = createTranslator(state.dictionary)
-    translators.set(state.dictionary, translator)
+    translator = createTranslator(dictionary)
+    translators.set(dictionary, translator)
   }
   return translator
+}
+
+function translatorFor(state: LanguageState): TextTranslator {
+  if (state.lang !== 'en' || !state.dictionary) return identity
+  return getDictionaryTranslator(state.dictionary)
 }
 
 /** Data-text translator for the current display language. */
