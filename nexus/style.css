@@ -726,6 +726,7 @@ html.nexus-combined-standalone:not(:where(#buildDirectBody, #buildDirectBody *))
 #toastRoot .toast-icon{width:24px;height:24px;}
 #toastRoot .toast-copy{display:grid;gap:3px;min-width:0;text-align:left;}
 #toastRoot .toast-copy strong{font-weight:650;color:inherit;}
+#toastRoot .toast-action{justify-self:start;margin-top:6px;padding:5px 12px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer;}
 #toastRoot .toast-copy span{font-size:calc(12px * var(--app-font-scale,var(--fs-scale,1)));color:#c4cdd6;white-space:pre-line;}
 @media(max-width:600px){#toastRoot{width:calc(100% - 24px);bottom:calc(14px + env(safe-area-inset-bottom,0px));}}
 @media(prefers-reduced-motion:reduce){#toastRoot .toast{transition:none;transform:none;}}

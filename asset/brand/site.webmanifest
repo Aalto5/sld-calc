@@ -1,13 +1,18 @@
 {
-  "name": "NEXUS - 유닛도감 · 체크리스트 · 빌더",
+  "name": "NEXUS",
   "short_name": "NEXUS",
   "description": "유닛도감, 체크리스트, 빌더를 제공하는 NEXUS 통합 웹",
   "lang": "ko",
   "start_url": "../../",
   "scope": "../../",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#030813",
   "theme_color": "#030813",
+  "shortcuts": [
+    { "name": "유닛도감", "url": "../../?view=unitboard" },
+    { "name": "체크리스트", "url": "../../?view=checklist" },
+    { "name": "빌더", "url": "../../?view=builder" }
+  ],
   "icons": [
     {
       "src": "android-chrome-192.png",
