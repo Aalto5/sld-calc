@@ -56,6 +56,7 @@
     "settings":"M 4 7 L 11 7 M 17 7 L 20 7 M 16.5 7 C 16.5 8.38 15.38 9.5 14 9.5 C 12.62 9.5 11.5 8.38 11.5 7 C 11.5 5.62 12.62 4.5 14 4.5 C 15.38 4.5 16.5 5.62 16.5 7 Z M 4 17 L 7 17 M 13 17 L 20 17 M 12.5 17 C 12.5 18.38 11.38 19.5 10 19.5 C 8.62 19.5 7.5 18.38 7.5 17 C 7.5 15.62 8.62 14.5 10 14.5 C 11.38 14.5 12.5 15.62 12.5 17 Z",
     "dashboard":"M 5.5 4 L 9.5 4 L 9.5 4 C 10.33 4 11 4.67 11 5.5 L 11 10.5 L 11 10.5 C 11 11.33 10.33 12 9.5 12 L 5.5 12 L 5.5 12 C 4.67 12 4 11.33 4 10.5 L 4 5.5 L 4 5.5 C 4 4.67 4.67 4 5.5 4 Z M 14.5 4 L 18.5 4 L 18.5 4 C 19.33 4 20 4.67 20 5.5 L 20 7.5 L 20 7.5 C 20 8.33 19.33 9 18.5 9 L 14.5 9 L 14.5 9 C 13.67 9 13 8.33 13 7.5 L 13 5.5 L 13 5.5 C 13 4.67 13.67 4 14.5 4 Z M 14.5 11 L 18.5 11 L 18.5 11 C 19.33 11 20 11.67 20 12.5 L 20 18.5 L 20 18.5 C 20 19.33 19.33 20 18.5 20 L 14.5 20 L 14.5 20 C 13.67 20 13 19.33 13 18.5 L 13 12.5 L 13 12.5 C 13 11.67 13.67 11 14.5 11 Z M 5.5 14 L 9.5 14 L 9.5 14 C 10.33 14 11 14.67 11 15.5 L 11 18.5 L 11 18.5 C 11 19.33 10.33 20 9.5 20 L 5.5 20 L 5.5 20 C 4.67 20 4 19.33 4 18.5 L 4 15.5 L 4 15.5 C 4 14.67 4.67 14 5.5 14 Z",
     "logout":"M 10 4 L 7 4 C 5.34 4 4 5.34 4 7 L 4 17 C 4 18.66 5.34 20 7 20 L 10 20 M 10 12 L 20.5 12 M 16.5 8 L 20.5 12 L 16.5 16",
+    "pencil":"M 4 20 L 8.5 19 L 19 8.5 L 15.5 5 L 5 15.5 Z M 13.5 7 L 17 10.5",
     "copy":"M 10.5 8.5 L 18.5 8.5 L 18.5 8.5 C 19.6 8.5 20.5 9.4 20.5 10.5 L 20.5 18.5 L 20.5 18.5 C 20.5 19.6 19.6 20.5 18.5 20.5 L 10.5 20.5 L 10.5 20.5 C 9.4 20.5 8.5 19.6 8.5 18.5 L 8.5 10.5 L 8.5 10.5 C 8.5 9.4 9.4 8.5 10.5 8.5 Z M 15.5 5.5 L 15.5 5 C 15.5 3.9 14.6 3 13.5 3 L 5.5 3 C 4.4 3 3.5 3.9 3.5 5 L 3.5 13.5 C 3.5 14.6 4.4 15.5 5.5 15.5 L 5.5 15.5"
   };
   const services = ['Worker','D1','Blizzard','Discord','Cron','비상 인증'];
@@ -909,7 +910,7 @@
   }
   function renderRestriction(entry,current,history=false) {
     const {row,head}=rowHeader(entry.player,entry.handle);
-    const focus=current.focus.restrictions, inline=focus?.type==='release'&&focus.inline, selected=inline&&focus.entry.id===entry.id;
+    const focus=current.focus.restrictions, inline=['release','reason'].includes(focus?.type)&&focus.inline, selected=inline&&focus.entry.id===entry.id, editing=selected&&focus.type==='reason';
     if(entry.handle==='TEST')head.firstElementChild.querySelector('.nx-admin-record-name').append(element('small','테스트','nx-admin-test-label'));
     const actions=element('div',undefined,'nx-admin-actions'),summary=element('div',undefined,'nx-admin-restriction-summary');
     const status=restrictionStatus(entry),tag=element('span',status,'nx-admin-tag');tag.dataset.tone={'제한 중':'red','해제':'green'}[status]||'';
@@ -928,16 +929,21 @@
       controls.append(historyDeleteButton('restrictions',{handle:entry.handle},'이용자 전체 이력 삭제',current.busy||activeRestriction,entry.player+' · '+entry.handle));actions.append(controls);head.append(actions);
     }else {
       const controls=element('div',undefined,'nx-admin-row-controls');
-      if(selected){
+      if(editing){
+        const save=moderationButton('저장',()=>{const reason=focus.reason?.trim()||'';if(reason.length>20){note('nxRestrictionNote','제한 사유는 20자 이내로 입력해 주세요.');return;}void mutateModeration('restrictions','restrictions/'+entry.id+'/reason',{reason},focus);},'nx-admin-control nx-admin-success',current.busy);
+        save.setAttribute('aria-label','제한 사유 저장');
+        controls.append(moderationButton('취소',()=>changeFocus('restrictions',null,scroll.scrollTop),undefined,current.busy),save);
+      }else if(selected){
         const commit=moderationButton('해제 확정',()=>void mutateModeration('restrictions','restrictions/'+entry.id+'/release',{reason:focus.reason?.trim()||''},focus),'nx-admin-control nx-admin-success',current.busy);
         commit.setAttribute('aria-label','제한 해제 확정');
         controls.append(moderationButton('취소',()=>changeFocus('restrictions',null,scroll.scrollTop),undefined,current.busy),commit);
-      }else controls.append(rowIconButton('기록 보기','file-text',()=>changeFocus('restrictions',{type:'detail',entry,offset:scroll.scrollTop}),undefined,current.busy||inline),rowIconButton('해제','unlock',()=>changeFocus('restrictions',{type:'release',entry,inline:true,offset:scroll.scrollTop},scroll.scrollTop),'nx-admin-control nx-admin-success',current.busy||inline));
+      }else controls.append(rowIconButton('기록 보기','file-text',()=>changeFocus('restrictions',{type:'detail',entry,offset:scroll.scrollTop}),undefined,current.busy||inline),rowIconButton('사유 수정','pencil',()=>changeFocus('restrictions',{type:'reason',entry,inline:true,reason:entry.reason||'',offset:scroll.scrollTop},scroll.scrollTop),undefined,current.busy||inline),rowIconButton('해제','unlock',()=>changeFocus('restrictions',{type:'release',entry,inline:true,offset:scroll.scrollTop},scroll.scrollTop),'nx-admin-control nx-admin-success',current.busy||inline));
       actions.append(controls);head.append(actions);
     }
     if(selected){
       row.classList.add('nx-admin-release-open');
-      row.append(restrictionDetails(entry,false),reasonField('해제 사유 (선택)',focus.reason,value=>{focus.reason=value;}));
+      const field=reasonField(editing?'제한 사유 (20자 이내)':'해제 사유 (선택)',focus.reason,value=>{focus.reason=value;});if(editing)field.querySelector('input').maxLength=20;
+      row.append(restrictionDetails(entry,false),field);
     }
     for(const control of actions.querySelectorAll('.nx-admin-row-icon[aria-label=해제],.nx-admin-row-icon[aria-label=재등록]')){
       control.append(element('span',control.getAttribute('aria-label'),'nx-admin-touch-label'));
@@ -1030,7 +1036,7 @@
   }
   function renderModeration(key) {
     const current=state.moderation, focus=current.focus[key], records=key==='records';
-    const inline=!records&&focus?.type==='release'&&focus.inline, fullFocus=Boolean(focus)&&!inline;
+    const inline=!records&&['release','reason'].includes(focus?.type)&&focus.inline, fullFocus=Boolean(focus)&&!inline;
     const [rows,,more]=moderationViews[key], root=get(rows);
     if(!records)get('nxRestrictionEntryPages').hidden=true;
     const target=get(records?'nxRecordFocus':'nxRestrictionFocus');
@@ -1288,7 +1294,7 @@
     event.preventDefault();options[event.key==='Home'?0:event.key==='End'?options.length-1:(i+(event.key==='ArrowDown'?1:-1)+options.length)%options.length]?.focus();
   });
   dialog.addEventListener('keydown',event=>{if(event.key==='Escape'&&!kindMenu.hidden){event.preventDefault();event.stopPropagation();closeKindMenu(true);}},true);
-  const pull=panel.querySelector('.nx-admin-pull'),pullMedia=matchMedia('(max-width:760px)');let pullStart=null; // Pull down at the top to refresh on narrow screens.
+  const pull=panel.querySelector('.nx-admin-pull'),pullMedia=matchMedia('(max-width:1023px)');let pullStart=null; // Pull down at the top to refresh on narrow screens.
   const pullSet=distance=>{pull.style.setProperty('--admin-pull',distance+'px');pull.classList.toggle('is-pulling',distance>0);pull.classList.toggle('is-ready',distance>=70);};
   const pullEnd=()=>{if(pullStart===null)return;const ready=pull.classList.contains('is-ready');pullStart=null;pullSet(0);if(!ready||polling)return;pull.classList.add('is-refreshing');void refresh(true).finally(()=>pull.classList.remove('is-refreshing'));};
   scroll.addEventListener('touchstart',event=>{pullStart=pullMedia.matches&&!polling&&scroll.scrollTop<=0&&event.touches.length===1?event.touches[0].clientY:null;},{passive:true});

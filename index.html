@@ -8,14 +8,14 @@
         <meta name="description" content="개복디의 히든조합법, 조합 추적, 체크리스트, 유저 스펙 계산, 빌더, 더제로 승단점수 및 혜택 정보 종합 HUB">
         <!-- 02 · SEO 및 파비콘 -->
         <link rel="canonical" href="https://nxsweb.github.io/site/">
-        <link rel="icon" type="image/png" sizes="96x96" href="./asset/brand/favicon-96.png?v=V5">
+        <link rel="icon" type="image/png" sizes="96x96" href="./asset/brand/favicon-96.png?v=GH-V5">
         <!-- 03 · Open Graph 및 Twitter Card -->
         <meta property="og:type" content="website">
         <meta property="og:url" content="https://nxsweb.github.io/site/">
         <meta property="og:title" content="개복디 넥서스 by VAERON">
         <meta property="og:description" content="개복디의 히든조합법, 조합 추적, 체크리스트, 유저 스펙 계산, 빌더, 더제로 승단점수 및 혜택 정보 종합 HUB">
-        <meta property="og:image" content="https://nxsweb.github.io/site/asset/brand/og-image-1200x630.png?v=V5">
-        <meta property="og:image:secure_url" content="https://nxsweb.github.io/site/asset/brand/og-image-1200x630.png?v=V5">
+        <meta property="og:image" content="https://nxsweb.github.io/site/asset/brand/og-image-1200x630.png?v=GH-V5">
+        <meta property="og:image:secure_url" content="https://nxsweb.github.io/site/asset/brand/og-image-1200x630.png?v=GH-V5">
         <meta property="og:image:type" content="image/png">
         <meta property="og:image:width" content="1200">
         <meta property="og:image:height" content="630">
@@ -23,7 +23,7 @@
         <meta name="twitter:card" content="summary_large_image">
         <meta name="twitter:title" content="개복디 넥서스 by VAERON">
         <meta name="twitter:description" content="개복디의 히든조합법, 조합 추적, 체크리스트, 유저 스펙 계산, 빌더, 더제로 승단점수 및 혜택 정보 종합 HUB">
-        <meta name="twitter:image" content="https://nxsweb.github.io/site/asset/brand/og-image-1200x630.png?v=V5">
+        <meta name="twitter:image" content="https://nxsweb.github.io/site/asset/brand/og-image-1200x630.png?v=GH-V5">
         <meta name="twitter:image:alt" content="개복디 넥서스 by VAERON">
         <!-- 04 · 버전·캐시·실행 환경 -->
         <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -34,7 +34,8 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-title" content="NEXUS">
         <script>
-        window.APP_VERSION = "V5";
+        window.APP_VERSION = "GH-V5";
+        window.APP_BUILD = "2612141736"; // 같은 버전을 다시 배포할 때 바뀌는 빌드 시각(YYMMDDhhmm). 리소스 캐시 값에 붙는다.
         window.NEXUS_ANDROID_APP = false; // GitHub Pages 웹 배포에서는 기존 버전 확인을 유지한다.
         window.NEXUS_BUILD_VERSION = window.APP_VERSION;
         // Tab 이동의 외곽 포커스 링만 숨기고 포인터 입력 시 기존 스타일로 복귀한다.
@@ -68,7 +69,7 @@
         };
         window.nexusAssetUrl = function(src){
             var url = new URL(src, document.baseURI);
-            url.searchParams.set('v', window.APP_VERSION);
+            url.searchParams.set('v', window.APP_VERSION + '-' + window.APP_BUILD);
             return url.href;
         };
         // 부팅 리소스가 실패한 경우에만 동일 출처의 진입 문서를 확인한다.
@@ -111,7 +112,7 @@
         window.nexusCheckIndexUpdate = function(startup){
             if(window.NEXUS_ANDROID_APP || nexusUpdateCheckPending || !window.fetch || !window.location || window.location.protocol === 'file:') return;
             nexusUpdateCheckPending = true;
-            var current = window.APP_VERSION;
+            var current = window.APP_VERSION + '-' + window.APP_BUILD;
             var url = new URL(window.location.href);
             url.searchParams.set('__nexus_check', String(Date.now()));
             fetch(url.href, { cache:'no-store' }).then(function(res){
@@ -119,8 +120,11 @@
                 return res.text();
             }).then(function(html){
                 html = String(html || '');
-                var latest = html.match(/window\.APP_VERSION\s*=\s*["']([^"']+)["']/)?.[1];
-                if(!latest || latest === current) return;
+                var latestVersion = html.match(/window\.APP_VERSION\s*=\s*["']([^"']+)["']/)?.[1];
+                var latestBuild = html.match(/window\.APP_BUILD\s*=\s*["']([^"']+)["']/)?.[1];
+                if(!latestVersion || !latestBuild) return;
+                var latest = latestVersion + '-' + latestBuild;
+                if(latest === current) return;
                 var next = new URL(window.location.href);
                 next.searchParams.set('fresh', latest);
                 next.searchParams.delete('__nexus_check');
@@ -128,7 +132,7 @@
                 if(startup !== true && typeof window.showToast === 'function'){
                     if(nexusUpdateNotice === latest) return;
                     nexusUpdateNotice = latest;
-                    window.showToast('새로고침하면 바로 적용되며, 다음에 열 때도 자동 적용됩니다.', 'ok', 86400000, '새 버전 ' + latest, {label:'새로고침', run:function(){ window.location.replace(next.href); }});
+                    window.showToast('새로고침하면 바로 적용되며, 다음에 열 때도 자동 적용됩니다.', 'ok', 86400000, '새 버전 ' + latestVersion, {label:'새로고침', run:function(){ window.location.replace(next.href); }});
                     return;
                 }
                 var key = 'nexus-auto-refresh:' + latest;
@@ -442,7 +446,7 @@
         </dialog>
         <dialog id="adminDialog" class="nx-admin" aria-labelledby="adminTitle">
             <header class="nx-admin-bar">
-                <h2 id="adminTitle"><img src="./asset/brand/android-chrome-512.png?v=V5" width="25" height="25" alt="">NEXUS ADMIN <small>V5</small></h2>
+                <h2 id="adminTitle"><img src="./asset/brand/android-chrome-512.png?v=GH-V5" width="25" height="25" alt="">NEXUS ADMIN <small>V5</small></h2>
                 <small id="nxAdminBarStatus" class="nx-admin-bar-status" data-state="unknown" role="status" hidden></small>
                 <button type="button" class="nx-admin-control nx-admin-icon-button" data-admin-action="status" aria-label="상태 및 알림 새로고침" data-admin-tooltip="상태 및 알림 새로고침" hidden><svg class="nx-admin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M 20 8 C 18 4 13 3 9 5 C 6 6 4 9 4 12 M 20 3 L 20 8 L 15 8 M 4 16 C 6 20 11 21 15 19 C 18 18 20 15 20 12 M 4 21 L 4 16 L 9 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <button type="button" class="nx-admin-control nx-admin-icon-button" data-admin-action="logout" aria-label="로그아웃" data-admin-tooltip="로그아웃" hidden><svg class="nx-admin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M 10 4 L 5 4 L 5 20 L 10 20 M 10 12 L 21 12 M 17 8 L 21 12 L 17 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -462,7 +466,7 @@
             </form>
             <div id="adminPanel" hidden>
                 <nav class="nx-admin-nav" role="tablist" aria-label="관리 콘솔 메뉴">
-                    <div class="nx-admin-nav-brand" aria-hidden="true"><img src="./asset/brand/android-chrome-512.png?v=V5" width="26" height="26" alt="">NEXUS ADMIN <small>V5</small></div>
+                    <div class="nx-admin-nav-brand" aria-hidden="true"><img src="./asset/brand/android-chrome-512.png?v=GH-V5" width="26" height="26" alt="">NEXUS ADMIN <small>V5</small></div>
                     <button id="nxAdminTabDashboard" type="button" role="tab" data-admin-tab="dashboard" aria-controls="nxAdminDashboard" aria-selected="true"><svg class="nx-admin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M 5.5 4 L 9.5 4 L 9.5 4 C 10.33 4 11 4.67 11 5.5 L 11 10.5 L 11 10.5 C 11 11.33 10.33 12 9.5 12 L 5.5 12 L 5.5 12 C 4.67 12 4 11.33 4 10.5 L 4 5.5 L 4 5.5 C 4 4.67 4.67 4 5.5 4 Z M 14.5 4 L 18.5 4 L 18.5 4 C 19.33 4 20 4.67 20 5.5 L 20 7.5 L 20 7.5 C 20 8.33 19.33 9 18.5 9 L 14.5 9 L 14.5 9 C 13.67 9 13 8.33 13 7.5 L 13 5.5 L 13 5.5 C 13 4.67 13.67 4 14.5 4 Z M 14.5 11 L 18.5 11 L 18.5 11 C 19.33 11 20 11.67 20 12.5 L 20 18.5 L 20 18.5 C 20 19.33 19.33 20 18.5 20 L 14.5 20 L 14.5 20 C 13.67 20 13 19.33 13 18.5 L 13 12.5 L 13 12.5 C 13 11.67 13.67 11 14.5 11 Z M 5.5 14 L 9.5 14 L 9.5 14 C 10.33 14 11 14.67 11 15.5 L 11 18.5 L 11 18.5 C 11 19.33 10.33 20 9.5 20 L 5.5 20 L 5.5 20 C 4.67 20 4 19.33 4 18.5 L 4 15.5 L 4 15.5 C 4 14.67 4.67 14 5.5 14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span>대시보드</span></button>
                     <button id="nxAdminTabEvents" type="button" role="tab" data-admin-tab="events" aria-controls="nxAdminEvents" aria-selected="false" tabindex="-1"><svg class="nx-admin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M 5 17.5 L 6.5 15.5 L 6.5 10.5 L 6.5 10.5 C 6.5 7.46 8.96 5 12 5 C 15.04 5 17.5 7.46 17.5 10.5 L 17.5 15.5 L 19 17.5 Z M 10 20.5 L 14 20.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span>알림 센터</span><small class="nx-admin-nav-badge" data-admin-badge="unread" hidden></small></button>
                     <button id="nxAdminTabRecords" type="button" role="tab" data-admin-tab="records" aria-controls="nxAdminRecords" aria-selected="false" tabindex="-1"><svg class="nx-admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M 4 6 C 4 4.34 7.58 3 12 3 C 16.42 3 20 4.34 20 6 C 20 7.66 16.42 9 12 9 C 7.58 9 4 7.66 4 6 Z M 4 6 L 4 18 C 4 19.66 7.58 21 12 21 C 16.42 21 20 19.66 20 18 L 20 6 M 4 12 C 4 13.66 7.58 15 12 15 C 16.42 15 20 13.66 20 12"/></svg><span>운영 관리</span><small class="nx-admin-nav-badge" data-admin-badge="pending" hidden></small></button>
