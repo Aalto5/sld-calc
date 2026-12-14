@@ -2378,22 +2378,26 @@ const TRAIT_LIMIT_DEFAULTS={
 const TRAIT_LIMIT_INPUT_IDS=new Set(TRAIT_LIMIT_CONFIG.map(item=>item.id));
 const TRAIT_LIMIT_MULTI_TYPES=new Set(['MD','MP','MCP']);
 const TRAIT_LIMIT_UNLIMITED_TEXT='제한없음';
+// 입력칸에 직접 표시되는 문구라 화면 언어를 따른다. 저장값은 언어와 관계없이 '0'이다.
+const TRAIT_LIMIT_UNLIMITED_TEXT_EN='No Limit';
+const traitLimitUnlimitedText=()=>window.nexusI18n?.lang==='en' ? TRAIT_LIMIT_UNLIMITED_TEXT_EN : TRAIT_LIMIT_UNLIMITED_TEXT;
+const isTraitLimitUnlimitedText=text=>text===TRAIT_LIMIT_UNLIMITED_TEXT || text===TRAIT_LIMIT_UNLIMITED_TEXT_EN;
 function normalizeTraitLimitStorageValue(value){
   const text=String(value ?? '').replace(/,/g,'').trim();
-  if(text==='' || text==='0' || text===TRAIT_LIMIT_UNLIMITED_TEXT || text==='∞' || /^inf(inity)?$/i.test(text)) return '0';
+  if(text==='' || text==='0' || isTraitLimitUnlimitedText(text) || text==='∞' || /^inf(inity)?$/i.test(text)) return '0';
   const n=Number(text);
   if(!Number.isFinite(n) || n<=0) return '0';
   return String(n);
 }
 function traitLimitDisplayText(value){
   const normalized=normalizeTraitLimitStorageValue(value);
-  return normalized==='0' ? TRAIT_LIMIT_UNLIMITED_TEXT : normalized;
+  return normalized==='0' ? traitLimitUnlimitedText() : normalized;
 }
 function syncTraitLimitInputDisplay(el){
   if(!el || !TRAIT_LIMIT_INPUT_IDS.has(el.id)) return;
   const display=traitLimitDisplayText(el.value);
   if(el.value!==display) el.value=display;
-  el.classList.toggle('trait-limit-unlimited', display===TRAIT_LIMIT_UNLIMITED_TEXT);
+  el.classList.toggle('trait-limit-unlimited', isTraitLimitUnlimitedText(display));
 }
 function syncTraitLimitInputs(){
   TRAIT_LIMIT_INPUT_IDS.forEach(id=>syncTraitLimitInputDisplay($(id)));
@@ -2406,10 +2410,11 @@ function bindTraitLimitDisplayEvents(){
       commitAppUpdate();
     }
   }, true);
+  window.addEventListener('nexus-language-change', syncTraitLimitInputs);
 }
 function prepareTraitLimitInputForEdit(el){
   if(!el || !TRAIT_LIMIT_INPUT_IDS.has(el.id)) return;
-  if(String(el.value).trim()===TRAIT_LIMIT_UNLIMITED_TEXT){
+  if(isTraitLimitUnlimitedText(String(el.value).trim())){
     el.value='';
     el.classList.remove('trait-limit-unlimited');
   }

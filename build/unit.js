@@ -23,6 +23,9 @@ const DPS_BASE_UNIT_INPUT_ID_RESOLVERS=Object.freeze({
   jewel:dpsBaseUnitJewelInputId,
   voidPower:dpsBaseUnitVoidPowerInputId
 });
+// 영어 표시 중에는 DOM 텍스트가 번역되므로 innerHTML 비교 대신 원문 HTML 기준으로 갱신 여부를 판단한다.
+const dpsHtmlChanged=(el,html)=>window.nexusI18n ? window.nexusI18n.htmlChanged(el,html) : el.innerHTML!==html;
+const dpsSetHtml=(el,html)=>{ if(window.nexusI18n) window.nexusI18n.setHtml(el,html); else el.innerHTML=html; };
 let dpsUnitSelectedSlot=0;
 let dpsUnitDetailOpen=false;
 let dpsUnitRaceFilter="";
@@ -518,7 +521,7 @@ function refreshDpsJewelConfigCard(name,settings=null,focusKey='',card=null){
   const finalBox=card.querySelector('.dps-jewel-final');
   if(finalBox){
     const finalHtml=dpsJewelFinalStatsHtml(finalStats);
-    if(finalBox.innerHTML!==finalHtml) finalBox.innerHTML=finalHtml;
+    if(dpsHtmlChanged(finalBox,finalHtml)) dpsSetHtml(finalBox,finalHtml);
   }
   ['ad','as','td','ua','enhance','mythic'].forEach(field=>{
     const control=card.querySelector(`[data-dps-jewel-field="${field}"]`);
@@ -1533,11 +1536,11 @@ function syncDpsUnitSlotModal(slots){
     confirmButton.disabled=missingUnit;
   }
   const card=dpsBaseUnitSlotHtml(slots[dpsUnitSelectedSlot],dpsUnitSelectedSlot,slots);
-  if(panel.innerHTML!==card){
+  if(dpsHtmlChanged(panel,card)){
     const state=captureDpsBaseUnitViewState(panel);
     const scrollArea=shell.querySelector('.unit-slot-modal-scroll');
     const previousScroll=scrollArea?.scrollTop || 0;
-    panel.innerHTML=card;
+    dpsSetHtml(panel,card);
     restoreDpsBaseUnitViewState(panel,state);
     if(scrollArea) scrollArea.scrollTop=previousScroll;
   }
@@ -1693,7 +1696,7 @@ function syncDpsBaseUnitControl(options={}){
   const stack=$('dpsBaseUnitSlotStack');
   if(stack){
     const html=dpsBaseUnitSlotsHtml(slots);
-    if(stack.innerHTML!==html) stack.innerHTML=html;
+    if(dpsHtmlChanged(stack,html)) dpsSetHtml(stack,html);
   }
   syncDpsUnitSlotModal(slots);
 }

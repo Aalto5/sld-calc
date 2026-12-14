@@ -125,6 +125,11 @@ html.nexus-builder-active {
 .gh-preset-trigger[data-status="error"] i{background:#e88a91;color:#42141b;}
 .gh-preset-trigger:is([data-status="changed"],[data-status="migration"],[data-status="error"]):not([aria-expanded="true"]){animation:nexusPresetPulse 2.6s ease-in-out infinite;}
 @keyframes nexusPresetPulse{0%,100%{box-shadow:0 0 3px 0 currentColor;}50%{box-shadow:0 0 12px 1px currentColor;}}
+/* 언어 전환 버튼: 아이콘과 전환할 언어 코드를 함께 표시한다. */
+.gh-right .gh-lang-trigger:not(:where(#buildDirectBody, #buildDirectBody *)){width:auto;flex:0 0 auto;gap:5px;padding:0 10px 0 8px;font:600 12px var(--font-sans, sans-serif);letter-spacing:.04em;white-space:nowrap;}
+.gh-right .gh-lang-trigger > svg:not(:where(#buildDirectBody, #buildDirectBody *)){width:18px;height:18px;}
+@media (max-width:767px){.gh-right .gh-lang-trigger:not(:where(#buildDirectBody, #buildDirectBody *)){gap:4px;padding:0 8px 0 6px;}}
+.nexus-lang-en.nexus-combined-standalone .inspector-heading h2:not(:where(#buildDirectBody, #buildDirectBody *))::after{content:'Required Materials';}
 @media(prefers-reduced-motion:reduce){.gh-preset-trigger{animation:none!important;}.global-header :is(.gh-tool-btn,.gh-nav-btn,.gh-icon-btn),.nexus-independent-menu button{transition:none;}}
 /* 태블릿·모바일에서는 조합·재료 독립 창 실행 버튼을 숨긴다. 독립 창 내부의 닫기 버튼은 유지. */
 @media (max-width:1024px),

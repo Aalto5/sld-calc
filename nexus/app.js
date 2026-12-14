@@ -353,6 +353,16 @@
         const normalized = typeof id === 'string' ? clean(id) : '';
         return UNIT_ID_ALIASES[normalized] || normalized;
     };
+    // 영어 표시 중에는 화면의 영어 유닛명으로도 검색·명령 입력을 받는다.
+    const unitSearchKeys = (unit) => {
+        const i18n = window.nexusI18n;
+        const english = i18n && i18n.lang === 'en' ? clean(i18n.translate(unit.name)) : '';
+        return english && english !== unit.id ? [unit.id, english] : [unit.id];
+    };
+    const unitMatchIndex = (unit, query) => unitSearchKeys(unit).reduce((best, key) => {
+        const index = key.indexOf(query);
+        return index >= 0 && (best < 0 || index < best) ? index : best;
+    }, -1);
 
     /* 저장·검색·명령 */
     function hydrateSavedUnitMap(entries, targetMap, options = {}) {
@@ -542,8 +552,8 @@
             const [unitName] = command.split('*', 1);
             const query = normalizeSavedId(unitName);
             if (!query) return;
-            const matches = searchableUnits.filter(unit => unit.id.includes(query));
-            matches.sort((a, b) => a.id.indexOf(query) - b.id.indexOf(query) || a.id.length - b.id.length);
+            const matches = searchableUnits.filter(unit => unitMatchIndex(unit, query) >= 0);
+            matches.sort((a, b) => unitMatchIndex(a, query) - unitMatchIndex(b, query) || a.id.length - b.id.length);
             list.replaceChildren(...matches.slice(0, 8).map((unit, index) => {
                 const option = document.createElement('div');
                 option.id = `unit-search-option-${index}`;
@@ -614,12 +624,14 @@
         let cleaned = normalizeSavedId(rawName);
         if (!cleaned) return null;
         let best = null, bestScore = -1;
-        for (let [id, u] of unitMap) {
+        for (let [, u] of unitMap) {
             if (!isUnitboardVisibleUnit(u)) continue;
-            if (id === cleaned) return u;
-            if (id.includes(cleaned)) {
-                const score = 100 - id.indexOf(cleaned) * 10 - (id.length - cleaned.length);
-                if (score > bestScore) { bestScore = score; best = u; }
+            for (const id of unitSearchKeys(u)) {
+                if (id === cleaned) return u;
+                if (id.includes(cleaned)) {
+                    const score = 100 - id.indexOf(cleaned) * 10 - (id.length - cleaned.length);
+                    if (score > bestScore) { bestScore = score; best = u; }
+                }
             }
         }
         return best;
@@ -1589,7 +1601,8 @@
     async function copyUnitCard(trigger) {
         const card = trigger.closest('.unit-card');
         if (!card) return;
-        const text = getUnitCardCopyText(card);
+        // 카드 문구는 화면 언어를 따르고, 복사문에 붙는 머리말도 같은 언어로 맞춘다.
+        const text = window.nexusI18n ? window.nexusI18n.translate(getUnitCardCopyText(card)) : getUnitCardCopyText(card);
         const name = card.querySelector('.uc-name-row')?.textContent || '유닛';
         let copied = false;
         try {

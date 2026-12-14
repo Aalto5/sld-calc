@@ -139,7 +139,8 @@
   function bindProfileEditor(root,onChange=()=>{},{getProfile=playerProfile,saveHandle=savePlayerHandle,prefill=()=>''}={}){
     const find=name=>root.querySelector(`[data-player-${name}]`);
     const summary=find('summary'),editor=find('editor'),name=find('name'),suffix=find('suffix'),edit=find('edit'),input=find('handle'),lookup=find('lookup'),cancel=find('cancel'),status=find('status');
-    const lookupLabel=lookup.textContent.trim();
+    // 영어 표시 중에 연결되어도 원문 문구를 기억해야 한국어로 돌아갈 때 그대로 복원된다.
+    const lookupLabel=(window.nexusI18n ? window.nexusI18n.sourceText(lookup) : lookup.textContent).trim();
     let request,editing=false,shownKey='',lastWidth=-1,inputMode='';
     // 번호 전체를 먼저 확보한 뒤 이름을 가용 너비에 맞춘다. 긴 이름은 최소 크기와 title을 유지한다.
     function fit(){

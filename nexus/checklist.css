@@ -91,6 +91,7 @@
 .d-reason-wrap:not(:where(#buildDirectBody, #buildDirectBody *)),.d-recipe-wrap:not(:where(#buildDirectBody, #buildDirectBody *)) { display:flex; flex-direction:column; min-width:0; gap:4px; padding:8px 16px 12px; }
 .d-detail-panels > [aria-hidden="true"]:not(:where(#buildDirectBody, #buildDirectBody *)) { display:none; }
 .d-reason-wrap:empty:not(:where(#buildDirectBody, #buildDirectBody *))::after { content:"상위조합 없음"; padding:5px 0; color:var(--text-muted); font-size:calc(11px * var(--fs-scale)); }
+.nexus-lang-en .d-reason-wrap:empty:not(:where(#buildDirectBody, #buildDirectBody *))::after { content:"No higher combination"; }
 .d-recipe-count:not(:where(#buildDirectBody, #buildDirectBody *)) { color:var(--text-sub); font-weight:400; white-space:nowrap; }
 .d-recipe-content:not(:where(#buildDirectBody, #buildDirectBody *)) { display:flex; flex-direction:column; min-width:0; }
 .d-recipe-content .recipe-vertical:not(:where(#buildDirectBody, #buildDirectBody *)) { gap:4px; }
@@ -110,6 +111,7 @@
 .d-recipe-row:not(:where(#buildDirectBody, #buildDirectBody *)) { padding:5px 0; }
 .d-recipe-row .d-reason-main .badge-cond:not(:where(#buildDirectBody, #buildDirectBody *)) { margin-left:4px; color:var(--text-sub); }
 .d-reason-grade:not(:where(#buildDirectBody, #buildDirectBody *)) { display:inline-flex; align-items:center; justify-content:center; padding:3px 5px; border:1px solid color-mix(in srgb,var(--reason-tone,var(--accent)) 45%,transparent); border-radius:4px; background:color-mix(in srgb,var(--reason-tone,var(--accent)) 9%,transparent); color:var(--reason-tone,var(--accent)); font-size:calc(9px * var(--fs-scale)); line-height:1.2; white-space:nowrap; }
+.nexus-lang-en :is(.d-reason-tag.is-split-reason,.d-recipe-row) .d-reason-grade:not(:where(#buildDirectBody, #buildDirectBody *)) { white-space:normal; text-align:center; }
 .d-reason-main:not(:where(#buildDirectBody, #buildDirectBody *)) { min-width:0; text-align:left; color:var(--text-sub); font-size:calc(11px * var(--fs-scale)); overflow-wrap:anywhere; word-break:keep-all; line-height:1.5; }
 .d-reason-main .badge-cond:not(:where(#buildDirectBody, #buildDirectBody *)) { margin-left:5px; }
 .d-reason-qty:not(:where(#buildDirectBody, #buildDirectBody *)) { flex-shrink:0; margin-left:auto; min-width:3ch; color:var(--accent); font:calc(11px * var(--fs-scale))/1.5 var(--font-mono); text-align:right; white-space:nowrap; }
