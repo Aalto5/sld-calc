@@ -296,11 +296,10 @@ function traitPresetReviewStats(items){
   return `<div class="trait-preset-review-stats" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">${items.map(([count,label,style='',glyph=''])=>`<div class="${style}">${glyph}<strong>${count}</strong><span>${label}</span></div>`).join('')}</div>`;
 }
 function traitPresetBackupTargetsHtml(plan){
-  const handleField=`<section class="trait-preset-player trait-preset-import-handle" data-player-editor-root aria-labelledby="traitPresetBackupPlayerTitle">
+  const handleField=plan.mode==='import'?`<section class="trait-preset-player trait-preset-import-handle" aria-labelledby="traitPresetBackupPlayerTitle">
       <h3 id="traitPresetBackupPlayerTitle" class="trait-preset-label">플레이어 정보</h3>
-      <div class="trait-preset-player-row" data-player-summary hidden><div class="trait-preset-player-summary"><strong data-player-name></strong><small data-player-suffix></small></div><button class="btn ui-action-btn" type="button" data-player-edit>인증 변경</button></div>
-      <div class="trait-preset-player-row" data-player-editor><div class="player-input-group"><input id="traitPresetBackupHandle" data-player-handle inputmode="numeric" autocomplete="off" aria-label="핸들 고유번호 뒷자리" placeholder="핸들 뒷자리 6~8자리" aria-describedby="traitPresetBackupHandleStatus"><button class="btn ui-action-btn" type="button" data-player-lookup disabled>인증</button></div><button class="btn ui-action-btn" type="button" data-player-cancel hidden>취소</button><p id="traitPresetBackupHandleStatus" class="trait-preset-player-lookup-status" data-player-status role="status" hidden></p></div>
-    </section>`;
+      <p id="traitPresetBackupHandleStatus" class="trait-preset-player-lookup-status" data-backup-handle-note role="status"></p>
+    </section>`:'';
   if(plan.mode==='import'){
     const recovery=plan.recovery;
     const common=[...recovery.sharedChanges,...recovery.commonChanges];
@@ -320,7 +319,7 @@ function traitPresetBackupTargetsHtml(plan){
     const invalid=recovery.rows.filter(row=>row.error).length;
     const repair=recovery.rows.filter(row=>!row.error && (common.length || conflicting || row.individualChanges?.length)).length;
     const replacement=plan.existingCount>0 ? `<li>기존에 저장된 프리셋 ${plan.existingCount}개는 가져온 데이터로 교체됩니다.</li>` : '';
-    const handleNote='<li>플레이어 인증과 기록 소유권 확인 후 가져옵니다.</li><li>소유권이 포함된 백업 파일은 다른 사용자에게 공유하지 마세요.</li>';
+    const handleNote='<li>상단 플레이어 인증의 핸들로 기록 소유권을 확인한 뒤 가져옵니다.</li><li>소유권이 포함된 백업 파일은 다른 사용자에게 공유하지 마세요.</li>';
     return `<section class="trait-preset-backup-targets"><div class="trait-preset-import-file"><header class="trait-preset-backup-list-head"><svg class="trait-preset-review-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg><div><small>가져올 프리셋 파일</small><h3>${escapeHtml(recovery.fileName)}</h3></div><span>전체 ${recovery.rows.length}개</span></header>
       <details class="trait-preset-import-guide"><summary>가져오기 안내</summary><ul><li>프리셋을 가져옵니다. 변환이 필요한 경우 새 백업 파일도 생성합니다.</li>${replacement}${handleNote}</ul></details></div>
       ${handleField}
@@ -369,8 +368,8 @@ function syncTraitPresetBackupRun(){
   if(!plan||!run)return;
   const select=$('traitPresetImportSharedSource'),player=window.NexusPlayer;
   run.disabled=traitPresetBackupLocked||(plan.mode==='import'?(
-    !!plan.recovery.sharedError||plan.recovery.rows.some(row=>row.error)||!!plan.playerEditor?.editing||!plan.linkedOwnership||!plan.verified||!player.profileUsable(plan.verified)||
-    !!select&&!select.value||!!plan.previewError):!traitPresetPlayerReady()||!!plan.playerEditor?.editing);
+    !!plan.recovery.sharedError||plan.recovery.rows.some(row=>row.error)||!plan.linkedOwnership||!plan.verified||!player.profileUsable(plan.verified)||
+    !!select&&!select.value||!!plan.previewError):!traitPresetPlayerReady());
 }
 function setTraitPresetBackupSavingState(active){
   traitPresetBackupLocked=!!active;
@@ -395,32 +394,31 @@ function traitPresetBackupFileNameControlHtml(plan){
 function bindTraitPresetBackupHandle(plan,body){
   const root=body.querySelector('.trait-preset-import-handle');
   if(!root)return;
-  const player=window.NexusPlayer,saved=player.backupOwnership();
-  const incoming=plan.recovery.ownership||saved||{ownerToken:Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join(''),player:''};
-  const preferred=incoming.handleLookup?.handle||(saved?.ownerToken===incoming.ownerToken?saved.handleLookup?.handle:'')||'';
-  const getProfile=()=>{
-    if(plan.verified)return {player:plan.verified.player,handle:plan.verified.handle,checkedAt:plan.verified.checkedAt};
-    const current=player.playerProfile();
-    return saved?.ownerToken===incoming.ownerToken&&current?.handle===preferred&&player.restrictionFor(current)?current:null;
+  const player=window.NexusPlayer,note=root.querySelector('[data-backup-handle-note]');
+  const incoming=plan.recovery.ownership||player.backupOwnership()||{ownerToken:Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join(''),player:''};
+  const fileHandle=incoming.handleLookup?.handle||'';
+  const show=(text,error=false)=>{note.textContent=text;note.toggleAttribute('data-error',error);};
+  const describe=()=>{
+    const profile=player.playerProfile();
+    if(plan.lookupError)return show(plan.lookupError,true);
+    if(!profile||!player.localProfileUsable(profile))return show('상단 플레이어 인증을 먼저 완료해 주세요.',true);
+    if(profile.handle===player.TEMP_HANDLE)return show('임시 인증 상태에서는 가져올 수 없습니다. 실제 핸들로 인증해 주세요.',true);
+    const mismatch=fileHandle&&fileHandle!==player.TEMP_HANDLE&&fileHandle!==profile.handle?`이 백업은 다른 핸들(${fileHandle})의 파일입니다. `:'';
+    if(plan.verified)return show(`${mismatch}${plan.verified.player} · ${plan.verified.handle} 기준으로 가져옵니다.`,!!mismatch);
+    show(mismatch+'플레이어 소유권 확인 중…',!!mismatch);
+    return profile;
   };
-  const prefill=()=>preferred.startsWith(player.HANDLE_PREFIX)?preferred.slice(player.HANDLE_PREFIX.length):'';
-  plan.playerEditor=player.bindProfileEditor(root,syncTraitPresetBackupRun,{getProfile,prefill,saveHandle:async(suffix,signal)=>{
-    const linked=await player.linkBackupHandle(suffix,plan.linkedOwnership||incoming,signal);
-    signal.throwIfAborted();
-    if(!root.isConnected||traitPresetBackupPanelPlan!==plan)throw Error('프리셋 가져오기 화면이 변경되었습니다.');
-    plan.linkedOwnership=linked.ownership;plan.verified=linked.verified;
-    return linked.verified;
-  }});
-  // 자동 인증도 동일한 입력·조회 경로를 사용한다. 임시 백업은 실제 핸들 또는 현재 비상 코드가 필요하다.
-  if(!plan.lookupError&&prefill()&&!plan.recovery.sharedError&&!plan.recovery.rows.some(row=>row.error))queueMicrotask(async()=>{
-    await player.refreshAuthStatus();
-    const auth=player.authStatus();
-    if(!auth?.emergency&&auth?.state!=='down'&&traitPresetBackupPanelPlan===plan&&!player.restrictionFor(getProfile())){
-      const lookup=root.querySelector('[data-player-lookup]');
-      if(!lookup.disabled)lookup.click();
-    }
+  const profile=describe();
+  syncTraitPresetBackupRun();
+  if(!profile||plan.recovery.sharedError||plan.recovery.rows.some(row=>row.error))return;
+  queueMicrotask(async()=>{
+    try{
+      const linked=await player.linkBackupHandle(profile.handle,plan.linkedOwnership||incoming);
+      if(!root.isConnected||traitPresetBackupPanelPlan!==plan||player.playerProfile()?.handle!==profile.handle)return;
+      plan.linkedOwnership=linked.ownership;plan.verified=linked.verified;
+    }catch(error){if(root.isConnected&&traitPresetBackupPanelPlan===plan)plan.lookupError=error.message||'플레이어 인증을 다시 확인해 주세요.';}
+    if(root.isConnected&&traitPresetBackupPanelPlan===plan){describe();syncTraitPresetBackupRun();}
   });
-  if(plan.lookupError)plan.playerEditor.message(plan.lookupError,true);
 }
 
 function renderTraitPresetBackupPanel(plan){
@@ -431,11 +429,9 @@ function renderTraitPresetBackupPanel(plan){
     panel.classList.toggle('has-pending-change',!!plan.hasPending);
   }
   $('traitPresetBackupTitle').textContent=plan.mode==='import'?'프리셋 가져오기':'프리셋 백업';
-  plan.playerEditor?.dispose();
   body.innerHTML=`
     ${traitPresetBackupTargetsHtml(plan)}
     ${traitPresetBackupFileNameControlHtml(plan)}`;
-  if(plan.mode==='backup')plan.playerEditor=window.NexusPlayer.bindProfileEditor(body.querySelector('.trait-preset-import-handle'),syncTraitPresetBackupRun);
   if(plan.mode==='import'){
     bindTraitPresetBackupHandle(plan,body);
     const select=$('traitPresetImportSharedSource');
@@ -531,7 +527,6 @@ function openTraitPresetBackupPanel(){
   }
 }
 function hideTraitPresetBackupPanel(){
-  traitPresetBackupPanelPlan?.playerEditor?.dispose();
   traitPresetBackupPanelPlan=null;
   const panel=$('traitPresetBackupPanel');
   if(panel) panel.classList.remove('is-open');
@@ -582,10 +577,9 @@ async function runTraitPresetBackup(){
   if(traitPresetBackupLocked) return false;
   const plan=traitPresetBackupPanelPlan;
   if(!plan) return false;
-  if(plan.mode!=='import'&&(!traitPresetPlayerReady(true)||plan.playerEditor?.editing))return false;
-  if(plan.mode==='import'&&(plan.playerEditor?.editing||!plan.linkedOwnership||!plan.verified)){
-    showToast('핸들 뒷자리를 입력하고 인증해 주세요.','warn',undefined,'핸들 확인 필요');
-    $('traitPresetBackupHandle')?.focus();
+  if(plan.mode!=='import'&&!traitPresetPlayerReady(true))return false;
+  if(plan.mode==='import'&&(!plan.linkedOwnership||!plan.verified)){
+    showToast('상단 플레이어 인증을 확인해 주세요.','warn',undefined,'핸들 확인 필요');
     return false;
   }
   const customName=$('traitPresetBackupName')?.value || '';
@@ -618,7 +612,6 @@ async function runTraitPresetBackup(){
     return true;
   }catch(e){
     restoreTraitPresetMutationSnapshot(snapshot,'[trait preset backup rollback failed]');
-    plan.playerEditor?.dispose();
     rememberAppIssue('error','[trait preset backup failed]',e);
     renderTraitPresetBackupError(e?.message || '특성 프리셋 백업 실패');
     return false;
@@ -1111,7 +1104,7 @@ async function runTraitPresetImport(plan,customName,createBackup=true){
   const recovery=plan.recovery;
   const player=window.NexusPlayer,ownership=plan.linkedOwnership;
   let verified=plan.verified;
-  if(!ownership||!verified||plan.playerEditor?.editing)throw Error('플레이어 인증을 완료해 주세요.');
+  if(!ownership||!verified)throw Error('플레이어 인증을 완료해 주세요.');
   if(!player.profileUsable(verified)||Date.now()-verified.checkedAt>=29*60*1000||verified.checkedAt>Date.now())throw Error('플레이어 인증이 만료되었습니다. 다시 인증해 주세요.');
   const source=$('traitPresetImportSharedSource')?.value || '';
   const resolved=resolveTraitPresetRecoveryPlan(recovery,source);

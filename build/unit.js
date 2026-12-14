@@ -13,7 +13,6 @@ const fieldEntriesByFlag=flag=>Object.entries(FIELD_REGISTRY).filter(([,field])=
 const USER_STATE_VALUE_IDS=new Set(fieldEntriesByFlag('save'));
 const DPS_BASE_UNIT_SLOT_SEPARATOR='|';
 let dpsBaseUnitResultDisplayMap=new Map();
-let dpsBaseUnitBoardBasePierce=10;
 const DPS_BASE_UNIT_MAX_SPEED_EPSILON=0.000001;
 const DPS_BASE_UNIT_SUMMARY_NUMBER_OPTIONS=Object.freeze({trillion:true,roundTenThousands:true});
 const DPS_BASE_UNIT_INPUT_ID_RESOLVERS=Object.freeze({
@@ -347,8 +346,6 @@ function renderDpsBaseUnitSummary(s,hidden=false){
   if(!el) return;
   const info=s?.dpsBaseUnit;
   const results=Array.isArray(info?.results) ? info.results : [];
-  const basePierce=Number(info?.basePierceBonus)||0;
-  dpsBaseUnitBoardBasePierce=basePierce;
   const selectedResultEntries=(hidden ? [] : results).map(item=>[String(item?.unitId || ''),item]).filter(([id])=>id);
   dpsBaseUnitResultDisplayMap=new Map(selectedResultEntries);
   syncDpsBaseUnitControl();

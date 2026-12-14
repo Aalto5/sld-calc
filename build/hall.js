@@ -68,7 +68,7 @@ ${cardCore(r,rank,metrics)}
     if(busy)target.setAttribute('aria-busy','true');else target.removeAttribute('aria-busy');
   }
   function clearBusy(){for(const node of overlay.querySelectorAll('[data-hof-busy]'))setBusy(node,false);}
-  function resetView(){if($('hofCreatorAuthDialog')?.open)$('hofCreatorAuthDialog').close('cancel');uploadPlayerEditor?.dispose();uploadPlayerEditor=null;if(!overlay.hidden&&$('hofConfirmDialog')?.open)$('hofConfirmDialog').close('cancel');stopCardMetrics();clearTimeout(searchTimer);searchTimer=null;playerLookup=null;state.revision++;state.loading=false;state.listError=false;state.cursor=null;state.records=[];state.detail=null;state.preview=null;renderHeader();clearBusy();}
+  function resetView(){if($('hofCreatorAuthDialog')?.open)$('hofCreatorAuthDialog').close('cancel');if(!overlay.hidden&&$('hofConfirmDialog')?.open)$('hofConfirmDialog').close('cancel');stopCardMetrics();clearTimeout(searchTimer);searchTimer=null;playerLookup=null;state.revision++;state.loading=false;state.listError=false;state.cursor=null;state.records=[];state.detail=null;state.preview=null;renderHeader();clearBusy();}
   const floorCategory=diff=>diff==='도전의 탑'?'tower':CATEGORIES.planet.find(c=>diff===`행성탐사 (${LABELS[c]})`);
   const queryCategory=()=>state.searchTab==='detail'?(floorCategory(state.filters.difficulty)||state.scope):state.category;
   function planetCategories(){const planets=CATEGORIES.planet,index=planets.indexOf(planetExplorationRegion(currentPlanetExplorationDifficulty()));return [...planets.slice(index),...planets.slice(0,index)];}
@@ -357,15 +357,13 @@ ${cardCore(r,rank,metrics)}
   function uploadPlaceholder(){
     return `<div class="hof-empty">${glyph('upload')}<p>저장된 프리셋을 선택하면 이곳에 기록이 표시됩니다.</p></div>`;
   }
-  let uploadPlayerEditor;
   function renderUpload(){
     body.scrollTop=0;
     let list=[],errorMessage='';try{list=savedPresets().presets;}catch(error){errorMessage=error.message;}
     body.innerHTML=`<div class="hof-upload"><section class="hof-preview-report"><h3>기록 미리보기</h3><div data-hof-report>${uploadPlaceholder()}</div></section><section class="hof-form"><h3>기록 등록</h3><div class="hof-register-fields">
-      <div class="hof-handle-field" data-player-editor-root><label>플레이어 정보</label><input type="hidden" data-hof-player><div class="hof-handle-row" data-player-summary hidden><div class="hof-player-summary"><strong data-player-name></strong><small data-player-suffix></small></div><button class="hof-action" type="button" data-player-edit>인증 변경</button></div><div class="hof-handle-row" data-player-editor><div class="player-input-group"><input data-player-handle inputmode="numeric" autocomplete="off" maxlength="15" aria-label="핸들 고유번호 뒷자리" placeholder="핸들 뒷자리 6~8자리"><button class="hof-action" type="button" data-player-lookup>인증</button></div><button class="hof-action" type="button" data-player-cancel hidden>취소</button></div><div class="hof-handle-status" data-player-status role="status" hidden></div></div><label>저장된 프리셋<select data-hof-preset>${presetOptions(list,'선택 안함')}</select></label><button class="hof-action is-primary" type="button" data-hof-submit disabled>${glyph('upload')}기록 업로드</button>
+      <input type="hidden" data-hof-player><label>저장된 프리셋<select data-hof-preset>${presetOptions(list,'선택 안함')}</select></label><button class="hof-action is-primary" type="button" data-hof-submit disabled>${glyph('upload')}기록 업로드</button>
     </div></section></div>`;
     if(errorMessage)notifyError(Error(errorMessage),'프리셋 조회 실패');else if(!list.length)showToast('저장된 프리셋 없음','warn',undefined,'명예의 전당');
-    uploadPlayerEditor=window.NexusPlayer.bindProfileEditor(el('[data-player-editor-root]'),syncUploadPlayer);
     syncUploadPlayer();
   }
   function syncUploadPlayer(){
@@ -379,9 +377,9 @@ ${cardCore(r,rank,metrics)}
       if(refreshReport)el('[data-hof-report]').innerHTML=reportHtml({...p,player},card({...p,player},false));
       else{const name=el('[data-hof-report] .hof-report-player>span');if(name)name.textContent=player||'플레이어명';}
     }
-    const restricted=!!window.NexusPlayer.restrictionFor();
+    const restricted=!!window.NexusPlayer.restrictionFor()||!!window.NexusPlayer.ipRestriction();
     const submit=el('[data-hof-submit]'),preset=el('[data-hof-preset]');if(preset)preset.disabled=restricted||!!submit?.hasAttribute('data-hof-busy');
-    if(submit)submit.disabled=state.loading||!p||!playerLookup||!!uploadPlayerEditor?.editing;
+    if(submit)submit.disabled=state.loading||!p||!playerLookup||restricted;
   }
   function createPresetReport(preset,store){
     if(!traitPresetHasUnitBoard(store,preset.id))throw Error('저장된 유닛 보드 정보가 없는 프리셋입니다. 기존 프리셋을 먼저 갱신해 주세요.');
@@ -447,17 +445,16 @@ ${cardCore(r,rank,metrics)}
     throw cancelled;
   }
   async function submit(){
-    if(state.loading||!state.preview||!playerLookup||!window.NexusPlayer.profileUsable()||uploadPlayerEditor?.editing)return;
-    const rev=++state.revision;state.loading=true;updatePreview();const button=el('[data-hof-submit]'),preset=el('[data-hof-preset]'),lookupButton=el('[data-player-edit]');preset.disabled=lookupButton.disabled=true;setBusy(button,true);
+    if(state.loading||!state.preview||!playerLookup||!window.NexusPlayer.profileUsable())return;
+    const rev=++state.revision;state.loading=true;updatePreview();const button=el('[data-hof-submit]'),preset=el('[data-hof-preset]');preset.disabled=true;setBusy(button,true);
     const {category,difficulty,mode,penance,stage,reportText}=state.preview;
     try{
       const {player,...handleLookup}=await window.NexusPlayer.ensureLookup();if(rev!==state.revision)return;
       await postWithCreatorCheck('',{player,handleLookup,category,difficulty,mode,penance,stage,reportText,consent:true},rev);
     }catch(error){
       if(rev!==state.revision)return;
-      state.loading=false;preset.disabled=lookupButton.disabled=!!window.NexusPlayer.restrictionFor();setBusy(button,false);uploadPlayerEditor?.sync();
-      if(error.status===422){uploadPlayerEditor?.message(error.message,true);}
-      else if(error.name!=='CreatorCheckCancelled')notifyError(error,'기록 등록 실패');
+      state.loading=false;preset.disabled=!!window.NexusPlayer.restrictionFor();setBusy(button,false);syncUploadPlayer();
+      if(error.name!=='CreatorCheckCancelled')notifyError(error,'기록 등록 실패');
       updatePreview();return;
     }
     if(rev!==state.revision)return;
@@ -569,6 +566,6 @@ ${cardCore(r,rank,metrics)}
     });
     sync();
   }
-  window.addEventListener('nexus-player-change',()=>{if(body&&!overlay.hidden){if(uploadPlayerEditor&&!state.loading)uploadPlayerEditor.sync();else syncUploadPlayer();for(const button of body.querySelectorAll('[data-hof-delete]'))button.disabled=state.loading||!!window.NexusPlayer.restrictionFor();}});
+  window.addEventListener('nexus-player-change',()=>{if(body&&!overlay.hidden){if(!state.loading)syncUploadPlayer();for(const button of body.querySelectorAll('[data-hof-delete]'))button.disabled=state.loading||!!window.NexusPlayer.restrictionFor();}});
   window.DpsHall={init,sync,open,close,confirmAction};
 })();
