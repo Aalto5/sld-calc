@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
+import { cleanUpdateParams } from './api/update'
+import { applyBootRedirect } from './shell/boot-redirect'
 import type { MainView } from './state/ui'
 import { routeTree } from './routeTree.gen'
 
@@ -13,6 +15,12 @@ export function createQueryClient(): QueryClient {
 }
 
 export function getRouter() {
+  if (typeof window !== 'undefined') {
+    // Before the router reads the address: drop the update check's params (legacy did this in
+    // <head>), then send legacy window URLs and the remembered builder view where they belong.
+    cleanUpdateParams()
+    applyBootRedirect()
+  }
   const queryClient = createQueryClient()
   return createRouter({
     routeTree,

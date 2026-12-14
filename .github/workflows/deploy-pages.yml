@@ -1,0 +1,63 @@
+# Builds the new app (app/) together with the legacy site and deploys both to GitHub Pages.
+#
+# Manual only (Actions → "Deploy to GitHub Pages" → Run workflow). Before the first run, set
+# the repository's Settings → Pages → Source to "GitHub Actions"; until then the site keeps
+# being served from the main branch as before, and this workflow cannot deploy.
+#
+# Layouts (see app/README.md):
+#   preview  legacy site at /site/, new app at /site/next/  (safe first step)
+#   cutover  new app at /site/, legacy site at /site/legacy/
+name: Deploy to GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      layout:
+        description: 'preview = app at /site/next/; cutover = app at /site/, legacy at /site/legacy/'
+        type: choice
+        options: [preview, cutover]
+        default: preview
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: node scripts/build.mjs --layout ${{ inputs.layout }}
+      - run: node scripts/assemble-pages.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

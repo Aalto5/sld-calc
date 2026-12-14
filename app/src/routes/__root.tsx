@@ -7,6 +7,7 @@ import appCss from '~/styles/app.css?url'
 import { APP_VERSION, appUrl } from '~/config'
 import { AppRoot } from '~/shell/AppRoot'
 import { BootScreen } from '~/shell/BootScreen'
+import { IconSprite } from '~/ui/icons'
 
 export interface RouterContext {
   queryClient: QueryClient
@@ -62,14 +63,18 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootDocument() {
   return (
-    // Attributes on <html> are set after hydration by the shell (language, view, font
-    // scale); keep this element static so the prerendered shell and the client agree.
-    <html lang="ko">
+    // Attributes on <html> are set after hydration by the shell (language, view, font scale,
+    // boot state); keep this element static so the prerendered shell and the client agree.
+    // nexus-booting is legacy's first-paint class: the boot controller removes it.
+    <html lang="ko" className="nexus-booting">
       <head>
         <HeadContent />
       </head>
       <body>
-        <ClientOnly fallback={<BootScreen />}>
+        {/* Legacy body order: the shared SVG symbols, the boot screen, then the app. */}
+        <IconSprite />
+        <BootScreen />
+        <ClientOnly>
           <AppRoot>
             <Outlet />
           </AppRoot>

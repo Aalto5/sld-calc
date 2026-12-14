@@ -186,9 +186,11 @@ export interface ParityOptions {
   apiStubs: ApiStubs | undefined
   /**
    * false (default): any page error or console error in either context fails the test.
-   * true: errors are only attached. A list: matching messages are ignored.
+   * true: errors are only attached. A string, a RegExp or a list of them: matching messages are
+   * ignored. Prefer one RegExp (join patterns with |): test.use reads a list whose second item is
+   * an object, such as [/a/, /b/], as a Playwright [value, options] fixture pair and drops it.
    */
-  allowPageErrors: boolean | readonly (string | RegExp)[]
+  allowPageErrors: boolean | string | RegExp | readonly (string | RegExp)[]
 }
 
 export interface ParityFixtures {
@@ -201,7 +203,8 @@ export interface ParityFixtures {
 }
 
 async function finishErrors(label: string, errors: readonly string[], allow: ParityOptions['allowPageErrors'], testInfo: TestInfo) {
-  const relevant = Array.isArray(allow) ? errors.filter((e) => !allow.some((p) => (typeof p === 'string' ? e.includes(p) : p.test(e)))) : [...errors]
+  const patterns: readonly (string | RegExp)[] = typeof allow === 'boolean' ? [] : Array.isArray(allow) ? allow : [allow as string | RegExp]
+  const relevant = errors.filter((e) => !patterns.some((p) => (typeof p === 'string' ? e.includes(p) : p.test(e))))
   if (!relevant.length) return
   await testInfo.attach(`${label} page errors.txt`, { body: relevant.join('\n\n'), contentType: 'text/plain' })
   if (allow === true) return

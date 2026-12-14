@@ -191,6 +191,27 @@ export async function waitForAppReady(target: Page | Frame, options: ReadyOption
   } catch (error) {
     throw new Error(`new app at ${target.url()} did not set html[data-app-ready="1"] within ${timeout} ms: ${(error as Error).message}`)
   }
+  // On /builder (also after the boot redirect there) the hosted legacy builder must be ready too:
+  // html[data-builder-ready="1"], or html[data-builder-error] with its boot error code.
+  if (new URL(target.url()).pathname === `${APP_BASE}builder`) {
+    let builderError: string | null = null
+    try {
+      const handle = await target.waitForFunction(
+        () => {
+          const data = document.documentElement.dataset
+          return data.builderReady === '1' ? 'ready' : (data.builderError ?? false)
+        },
+        undefined,
+        { timeout, polling: 50 },
+      )
+      const state = (await handle.jsonValue()) as string
+      await handle.dispose()
+      if (state !== 'ready') builderError = state
+    } catch (error) {
+      throw new Error(`new app at ${target.url()} did not set html[data-builder-ready="1"] within ${timeout} ms: ${(error as Error).message}`)
+    }
+    if (builderError) throw new Error(`hosted legacy builder boot error ${builderError}`)
+  }
   if (options.settle ?? true) await settle(target)
 }
 

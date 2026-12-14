@@ -2,18 +2,28 @@
    nexus/checklist.css) are linked before this file and style every legacy class and id.
    Keep rules here scoped and small; prefer reusing legacy classes. */
 
-/* ── 01 · Boot screen (port of the inline boot styles in index.html §05) ── */
-#nexusBootScreen{position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;background:#050505;font:14px/1.5 system-ui,-apple-system,sans-serif;color:#a0a0a0;text-align:center;}
-#nexusBootScreen .boot-card{display:flex;flex-direction:column;align-items:center;gap:12px;box-sizing:border-box;width:min(320px,100%);max-height:100%;overflow:auto;padding:20px;}
-#nexusBootScreen .boot-title{font-size:22px;font-weight:600;color:#e4cfaa;}
-#nexusBootScreen .boot-desc{font-size:13px;}
-#nexusBootScreen .boot-credit{font-size:11px;color:#958b7b;}
-#nexusBootScreen .boot-line{width:120px;height:2px;overflow:hidden;background:#29251e;border-radius:1px;}
-#nexusBootScreen .boot-line::after{content:"";display:block;width:45px;height:2px;background:#cdb88e;animation:nexusBootLine 1.4s ease-in-out infinite alternate;}
+/* ── 01 · Boot screens (port of the inline boot styles in index.html §05) ──
+   #nexusBootScreen covers the window while <html> has nexus-booting; #dpsBootScreen covers the
+   builder pane (its `contain` makes it the fixed box) while the pane has dps-booting. */
+html.nexus-booting body{margin:0;background:#050505;color:#e4cfaa;overflow:hidden;}
+html.nexus-booting .global-header,html.nexus-booting .main-layout,html.nexus-booting .recipe-tooltip{visibility:hidden;}
+:is(#nexusBootScreen,#dpsBootScreen){position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;background:#050505;font:14px/1.5 system-ui,-apple-system,sans-serif;color:#a0a0a0;text-align:center;}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-card{display:flex;flex-direction:column;align-items:center;gap:12px;box-sizing:border-box;width:min(320px,100%);max-height:100%;overflow:auto;padding:20px;}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-title{font-size:22px;font-weight:600;color:#e4cfaa;}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-desc{font-size:13px;}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-credit{font-size:11px;color:#958b7b;}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-line{width:120px;height:2px;overflow:hidden;background:#29251e;border-radius:1px;}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-line::after{content:"";display:block;width:45px;height:2px;background:#cdb88e;animation:nexusBootLine 1.4s ease-in-out infinite alternate;}
 @keyframes nexusBootLine{from{transform:translateX(0)}to{transform:translateX(75px)}}
-@media(prefers-reduced-motion:reduce){#nexusBootScreen .boot-line::after{animation:none;transform:translateX(37px);}}
-#nexusBootScreen .boot-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid #504638;border-radius:7px;background:#181510;color:#e4cfaa;font:inherit;font-size:12px;cursor:pointer;}
-#nexusBootScreen .boot-action-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
-#nexusBootScreen .boot-action-btn:focus-visible{outline:2px solid #e4cfaa;outline-offset:2px;}
-#nexusBootScreen [hidden]{display:none!important;}
-#nexusBootScreen[data-error] .boot-desc{color:#d99b9b;}
+@media(prefers-reduced-motion:reduce){:is(#nexusBootScreen,#dpsBootScreen) .boot-line::after{animation:none;transform:translateX(37px);}}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid #504638;border-radius:7px;background:#181510;color:#e4cfaa;font:inherit;font-size:12px;cursor:pointer;}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-action-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+:is(#nexusBootScreen,#dpsBootScreen) .boot-action-btn:focus-visible{outline:2px solid #e4cfaa;outline-offset:2px;}
+:is(#nexusBootScreen,#dpsBootScreen) [hidden]{display:none!important;}
+:is(#nexusBootScreen,#dpsBootScreen)[data-error] .boot-desc{color:#d99b9b;}
+html:not(.nexus-booting) #nexusBootScreen,#buildDirectPane:not(.dps-booting) #dpsBootScreen{display:none;}
+
+/* ── 02 · Legacy builder host (#buildDirectPane) ──
+   The legacy pane rules (nexus/style.css) size the section below the header; the embedded
+   legacy page fills it. */
+#buildDirectPane > iframe{display:block;width:100%;height:100%;border:0;background:#000;}

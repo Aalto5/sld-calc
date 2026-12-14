@@ -91,7 +91,7 @@ The pages start blank. Navigate them with `gotoLegacy` and `gotoApp`.
 | `clockTime` | `2026-03-15T12:00:00+09:00` | Mid-month noon KST. The builder picks the planet by KST month. |
 | `network` | `'stub'` | `'stub'`: see below. `'live'`: real CDN and API (not deterministic). |
 | `apiStubs` | `defaultApiStubs()` | Worker API replies keyed by `'METHOD /path'` under `/api/hof`. Passing this replaces the defaults, so spread `...defaultApiStubs()` to extend them. |
-| `allowPageErrors` | `false` | `true` only attaches errors. A list of strings or regexes ignores matching messages. |
+| `allowPageErrors` | `false` | `true` only attaches errors. A string, a regex or a list of them ignores matching messages. Use one regex (`/a\|b/`) rather than `[/a/, /b/]`: Playwright reads a two-item list whose second item is an object as a `[value, options]` fixture pair and silently drops it. |
 
 Network stub:
 
