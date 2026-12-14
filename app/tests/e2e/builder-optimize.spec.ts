@@ -106,3 +106,47 @@ test.describe('trait optimization while the preset manager is open', () => {
     await expect(legacyPage.locator(`#${point!.id}`)).not.toBeFocused()
   })
 })
+
+/*
+ * English display translates option text, and an <option> without a value attribute takes its
+ * value from its text: the end tier read "Rookie" instead of "루키" and the optimizer found no
+ * traits. The translator now pins the Korean text as the value before translating.
+ */
+test.describe('English display keeps Korean option values', () => {
+  test.use({ seed: nexusStorage({ lastMainView: 'builder', language: 'en' }), viewport: { width: 1440, height: 900 } })
+
+  for (const host of ['legacy', 'app'] as const) {
+    test(`${host}: the run button optimizes in English`, async ({ legacyPage, appPage }) => {
+      const { page, doc } = await openBuilder(host, legacyPage, appPage)
+      await expect(doc.locator('#optTier option:checked')).toHaveText('Rookie')
+      expect(await doc.locator('#optTier').inputValue()).toBe('루키')
+      await setStartSp(doc, '3000')
+      await clickAt(page, doc, '[data-action="optimizeSP"]')
+      await expect.poll(() => investedLevels(doc)).toBeGreaterThan(0)
+    })
+  }
+
+  test('legacy: values stay Korean, are saved in Korean, and switching back removes the pins', async ({ legacyPage }) => {
+    const ids = ['optTier', 'utilOptTier', 'raceOpt', 'diff']
+    const values = () => legacyPage.evaluate((list) => list.map((id) => (document.getElementById(id) as HTMLSelectElement).value), ids)
+    await gotoLegacy(legacyPage)
+    await expect(legacyPage.locator('#optTier option:checked')).toHaveText('Rookie')
+    await expect(legacyPage.locator('#raceOpt option', { hasText: 'Terran Bionic' })).toHaveAttribute('value', '테란 바이오닉')
+
+    await legacyPage.locator('#optTier').selectOption({ label: 'Master' })
+    expect(await legacyPage.locator('#optTier').inputValue()).toBe('마스터')
+    const savedState = () =>
+      legacyPage.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('gbd_dps_calculator:')).map((key) => localStorage.getItem(key)).join('\n'))
+    await expect.poll(savedState).toContain('"optTier":"마스터"')
+    expect(await savedState()).not.toContain('"optTier":"Master"')
+    const inEnglish = await values()
+    expect(inEnglish.join(' ')).not.toMatch(/Rookie|Master|Terran/)
+
+    await legacyPage.locator('#btnLanguage').click()
+    await expect(legacyPage.locator('html')).toHaveAttribute('lang', 'ko')
+    await expect(legacyPage.locator('#optTier option:checked')).toHaveText('마스터')
+    expect(await values()).toEqual(inEnglish)
+    // The pins are gone: the markup is back to the authored options.
+    await expect(legacyPage.locator('#optTier option[value], #utilOptTier option[value]')).toHaveCount(0)
+  })
+})

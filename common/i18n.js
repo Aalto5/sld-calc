@@ -25,6 +25,7 @@
     var misses = new Set();
     var textRecords = new WeakMap();   // Text → { src, out }
     var attrRecords = new WeakMap();   // Element → { name: { src, out } }
+    var pinnedOptions = new WeakMap(); // Option → value 속성으로 고정한 한국어 원문
     var observer = null;
     var dictionaryRequest = null;
     var compactFormat = null;
@@ -235,6 +236,19 @@
     /* 화면 반영 */
     function skipped(element){ return !element || !!element.closest(SKIP); }
 
+    // value 속성이 없는 <option>은 글자가 곧 값이다. 글자를 번역하기 전에 한국어 원문을 value로
+    // 고정해 select.value(계산·저장에 쓰는 값)가 영어 표시 중에도 한국어로 남게 한다.
+    function pinOptionValue(option){
+        var current = option.getAttribute('value');
+        if (current !== null && pinnedOptions.get(option) !== current) return;   // 원래 있던 value
+        var source = sourceText(option).replace(/[\t\n\f\r ]+/g, ' ').trim();
+        if (current !== source) option.setAttribute('value', source);
+        pinnedOptions.set(option, source);
+    }
+    function unpinOptionValue(option){
+        if (pinnedOptions.get(option) === option.getAttribute('value')) option.removeAttribute('value');
+    }
+
     function applyText(node){
         var data = node.data;
         if (!HANGUL.test(data)) return;
@@ -242,6 +256,8 @@
         if (record && record.out === data) return;
         var out = translate(data);
         if (out === data) return;
+        var option = node.parentElement && node.parentElement.closest('option');
+        if (option) pinOptionValue(option);
         textRecords.set(node, { src:data, out:out });
         node.data = out;
     }
@@ -293,6 +309,7 @@
                 var record = textRecords.get(node);
                 if (record && node.data === record.out) node.data = record.src;
             } else if (node.nodeType === 1) {
+                if (node.tagName === 'OPTION') unpinOptionValue(node);
                 var records = attrRecords.get(node);
                 if (records) Object.keys(records).forEach(function(name){
                     if (node.getAttribute(name) === records[name].out) node.setAttribute(name, records[name].src);
@@ -301,6 +318,7 @@
         } while ((node = walker.nextNode()));
         textRecords = new WeakMap();
         attrRecords = new WeakMap();
+        pinnedOptions = new WeakMap();
     }
 
     function onMutations(records){
