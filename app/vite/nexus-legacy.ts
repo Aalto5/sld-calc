@@ -6,6 +6,8 @@
  *   both apps coexist:
  *     virtual:nexus-legacy/data     -> { UNIT_DATABASE, NEXUS_USER_CONFIG }
  *     virtual:nexus-legacy/i18n-en  -> default { text, patterns }
+ *     virtual:nexus-legacy/player-css -> default: the GATE_CSS of common/player.js (player chip,
+ *                                      its popover and the entry gate), as a string
  * - In dev, the legacy site is served at `legacyBase` (e.g. /site/) next to the app
  *   at `appBase` (e.g. /site/next/), so the builder iframe and parity tests work.
  * - The brand assets are served (dev) and copied (build) under `<appBase>asset/brand/`.
@@ -26,6 +28,7 @@ export interface NexusLegacyOptions {
 
 const DATA_ID = 'virtual:nexus-legacy/data'
 const I18N_ID = 'virtual:nexus-legacy/i18n-en'
+const PLAYER_CSS_ID = 'virtual:nexus-legacy/player-css'
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -68,6 +71,25 @@ export function loadLegacyDictionary(legacyRoot: string) {
     text: Record<string, string>
     patterns: [string, string][]
   }
+}
+
+/**
+ * The stylesheet common/player.js injects as style#nexusGateStyle (its `GATE_CSS` template),
+ * read from the source so the new app draws the player chip with the same rules.
+ */
+export function loadLegacyPlayerCss(legacyRoot: string): string {
+  const source = fs.readFileSync(path.join(legacyRoot, 'common/player.js'), 'utf8')
+  const match = /const GATE_CSS=`([^`]*)`;/.exec(source)
+  if (!match || match[1]!.includes('${')) throw new Error('common/player.js: GATE_CSS not found as a plain template literal')
+  return match[1]!
+}
+
+/** `window.APP_VERSION` of the legacy index.html (e.g. GH-V6): the default version label of the app. */
+export function loadLegacyAppVersion(legacyRoot: string): string {
+  const html = fs.readFileSync(path.join(legacyRoot, 'index.html'), 'utf8')
+  const match = /window\.APP_VERSION\s*=\s*["']([^"']+)["']/.exec(html)
+  if (!match) throw new Error('index.html: window.APP_VERSION not found')
+  return match[1]!
 }
 
 function withSlashes(base: string): string {
@@ -117,13 +139,14 @@ export function nexusLegacy(options: NexusLegacyOptions): Plugin {
   const appBase = withSlashes(options.appBase)
   const dataFile = path.join(legacyRoot, 'nexus/data.js')
   const dictFile = path.join(legacyRoot, 'common/i18n-en.js')
+  const playerFile = path.join(legacyRoot, 'common/player.js')
   const brandDir = path.join(legacyRoot, 'asset/brand')
 
   return {
     name: 'nexus-legacy',
 
     resolveId(id) {
-      if (id === DATA_ID || id === I18N_ID) return `\0${id}`
+      if (id === DATA_ID || id === I18N_ID || id === PLAYER_CSS_ID) return `\0${id}`
       return null
     },
 
@@ -139,6 +162,10 @@ export function nexusLegacy(options: NexusLegacyOptions): Plugin {
       if (id === `\0${I18N_ID}`) {
         this.addWatchFile(dictFile)
         return `export default ${JSON.stringify(loadLegacyDictionary(legacyRoot))};`
+      }
+      if (id === `\0${PLAYER_CSS_ID}`) {
+        this.addWatchFile(playerFile)
+        return `export default ${JSON.stringify(loadLegacyPlayerCss(legacyRoot))};`
       }
       return null
     },

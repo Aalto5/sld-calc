@@ -16,6 +16,7 @@ import {
   readStorage,
   settle,
   test,
+  undoLegacyLangBug,
   VIEWPORTS,
   waitForAppReady,
   waitForLegacyReady,
@@ -29,10 +30,8 @@ type Lang = 'ko' | 'en'
 
 const ROUTES: Record<View, string> = { unitboard: '/', checklist: '/checklist', builder: '/builder' }
 
-/** Legacy shows "· V4", the app "· V5": compare the label without the version number. */
-const HEADER_OPTIONS: RegionParityOptions = {
-  text: (text, { node }) => (node.id === 'nexusHeaderVersion' ? text.replace(/V\d+$/, 'V#') : text),
-}
+/** The header as is: the app's version label is legacy's APP_VERSION, read at build time. */
+const HEADER_OPTIONS: RegionParityOptions = {}
 
 /** Opens the same view in both apps (legacy has no URL per view: it restores or switches). */
 async function openView(legacyPage: Page, appPage: Page, view: View): Promise<void> {
@@ -61,13 +60,6 @@ function htmlState(page: Page) {
   })
 }
 
-/** The legacy lang bug (nexus/app.js:2503 resets lang="ko" after i18n chose English). */
-async function undoLegacyLangBug(legacyPage: Page): Promise<void> {
-  await legacyPage.evaluate(() => {
-    if (document.documentElement.classList.contains('nexus-lang-en')) document.documentElement.lang = 'en'
-  })
-}
-
 /* ── 1 · Header region and pixels: 3 viewports × ko/en × 3 views ── */
 
 forEachViewport(test, (viewport: ViewportPreset) => {
@@ -90,8 +82,6 @@ forEachViewport(test, (viewport: ViewportPreset) => {
           }
           await expectVisualParity(legacyPage, appPage, {
             selector: '#globalHeader',
-            // The version label is the only intended difference.
-            mask: ['#nexusHeaderVersion'],
             // Touch tablets: a few anti-aliased pixels on the preset button's rounded corner.
             maxDiffRatio: view === 'builder' ? 0.0002 : 0,
           })
@@ -183,7 +173,7 @@ test.describe('language toggle', () => {
     await expectRegionParity(legacyPage, appPage, '#globalHeader', HEADER_OPTIONS)
     await expectRegionParity(legacyPage, appPage, '#independentWindowMenu')
     for (const page of pages) await page.mouse.move(0, 400)
-    await expectVisualParity(legacyPage, appPage, { selector: '#globalHeader', mask: ['#nexusHeaderVersion'], maxDiffRatio: 0 })
+    await expectVisualParity(legacyPage, appPage, { selector: '#globalHeader', maxDiffRatio: 0 })
     expect(await appPage.title()).toBe(await legacyPage.title())
 
     for (const page of pages) await page.locator('#btnLanguage').click()
@@ -253,7 +243,7 @@ test.describe('pop-out menu', () => {
     await expectRegionParity(legacyPage, appPage, '#globalHeader', HEADER_OPTIONS)
     const menuBox = await Promise.all(pages.map((page) => page.locator('#independentWindowMenu').boundingBox()))
     expect(menuBox[1]).toEqual(menuBox[0])
-    await expectVisualParity(legacyPage, appPage, { clip: { x: 1000, y: 0, width: 440, height: 400 }, mask: ['#nexusHeaderVersion'], maxDiffRatio: 0 })
+    await expectVisualParity(legacyPage, appPage, { clip: { x: 1000, y: 0, width: 440, height: 400 }, maxDiffRatio: 0 })
 
     // An outside click closes it.
     for (const page of pages) {
@@ -515,7 +505,7 @@ test.describe('unit board window', () => {
     await expectVisualParity(legacyPage, appPage, {
       fullPage: true,
       // The panels belong to other regions; the version label differs on purpose.
-      mask: ['#panelLeft', '.build-inspector', '#nexusHeaderVersion'],
+      mask: ['#panelLeft', '.build-inspector'],
       maxDiffRatio: 0,
     })
   })

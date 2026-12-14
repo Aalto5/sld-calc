@@ -35,3 +35,9 @@ declare module 'virtual:nexus-legacy/i18n-en' {
   }
   export default dictionary
 }
+
+declare module 'virtual:nexus-legacy/player-css' {
+  /** GATE_CSS of common/player.js: the rules of the player chip, its popover and the entry gate. */
+  const css: string
+  export default css
+}

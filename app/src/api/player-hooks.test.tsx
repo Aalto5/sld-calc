@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * The hooks against the legacy player editor (bindProfileEditor in the feedback dialog, run in
- * its own happy-dom window): the same requests, stored bytes and editor state, and React
+ * The hooks against the legacy player editor (bindProfileEditor in the header chip's popover, run
+ * in its own happy-dom window): the same requests, stored bytes and editor state, and React
  * re-renders on the store's changes.
  */
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -54,27 +54,39 @@ function worker(script: { auth?: FakeAnswer; lookup?: FakeAnswer; feedback?: Fak
 const legacyWindows: LegacyCommon[] = []
 const ports: PortPlayer[] = []
 
-/** Legacy with the feedback dialog, whose player editor is bindProfileEditor. */
+/**
+ * Legacy with the header chip (#btnGlobalPlayer), whose popover (#nexusPlayerPop, built on the
+ * first open) holds the player editor, bindProfileEditor.
+ */
 async function legacyEditor(route: Route, storage: Record<string, string>) {
   const api = fakeFetch(route)
-  const legacy = await loadLegacyCommon({ fetch: api.fetch, storage, feedbackView: 'unitboard', randomBytes: seededBytes(7) })
+  const legacy = await loadLegacyCommon({ fetch: api.fetch, storage, header: true, randomBytes: seededBytes(7) })
   legacyWindows.push(legacy)
   const doc = legacy.window.document
-  const root = doc.getElementById('feedbackPlayerEditor')
-  const input = root.querySelector('[data-player-handle]')
+  const chip = doc.getElementById('btnGlobalPlayer')
+  const pop = () => doc.getElementById('nexusPlayerPop')
+  const isOpen = (): boolean => !!pop() && !pop().hidden
+  const root = () => pop().querySelector('[data-player-editor-root]')
+  const input = () => root().querySelector('[data-player-handle]')
   return {
     legacy,
     requests: api.requests,
-    /** Opens the dialog, which refreshes the editor. */
-    open: () => doc.getElementById('btnGlobalFeedback').click(),
-    close: () => doc.getElementById('creatorInfoDialog').close(),
+    isOpen,
+    /** Opens the popover, which refreshes the editor. A hidden chip (restricted) does nothing. */
+    open: () => {
+      if (!isOpen()) chip.click()
+    },
+    close: () => {
+      if (isOpen()) chip.click()
+    },
     /** The summary's data-auth, as the last refresh() set it. */
-    authLabel: (): string => root.querySelector('[data-player-summary]').dataset.auth,
-    inputMode: (): string => (input.type === 'password' ? 'emergency' : input.placeholder === '인증 서비스 장애' ? 'down' : 'handle'),
+    authLabel: (): string => root().querySelector('[data-player-summary]').dataset.auth,
+    inputMode: (): string => (input().type === 'password' ? 'emergency' : input().placeholder === '인증 서비스 장애' ? 'down' : 'handle'),
     async lookUp(value: string) {
-      input.value = value
-      input.dispatchEvent(new legacy.window.Event('input'))
-      root.querySelector('[data-player-lookup]').click()
+      this.open()
+      input().value = value
+      input().dispatchEvent(new legacy.window.Event('input'))
+      root().querySelector('[data-player-lookup]').click()
       await legacy.settle()
     },
   }
@@ -104,7 +116,7 @@ afterEach(async () => {
   localStorage.clear()
 })
 
-describe('useSavePlayerHandle, against the editor’s 인증 button', () => {
+describe('useSavePlayerHandle, against the popover editor’s 인증 button', () => {
   it('sends the same requests, stores the same bytes and then fetches the new identity’s auth status', async () => {
     const lookup = { body: { handle: H1, player: 'Alpha', checkedAt: NOW - 1_000, proof: PROOF } }
     const editor = await legacyEditor(worker({ lookup }), {})
@@ -170,9 +182,15 @@ describe('usePlayerStatus, against the editor summary', () => {
     editor.open()
     const { result } = renderHook(() => usePlayerStatus(), { wrapper: port.wrapper })
     const status: PlayerStatus = result.current
-    expect([status.authLabel, status.inputMode]).toEqual([editor.authLabel(), editor.inputMode()])
     expect(status.usable).toBe(editor.legacy.player.profileUsable())
     expect(status.localUsable).toBe(editor.legacy.player.localProfileUsable())
+    if (status.restriction) {
+      // V6 hides the chip and shows its blocked page instead, so there is no editor to compare.
+      expect(editor.isOpen()).toBe(false)
+      expect(editor.legacy.window.document.getElementById('nexusGate')?.dataset.mode).toBe('blocked')
+      return
+    }
+    expect([status.authLabel, status.inputMode]).toEqual([editor.authLabel(), editor.inputMode()])
   })
 
   it('re-renders when another window writes or clears the identity', async () => {
@@ -239,6 +257,6 @@ describe('useSubmitFeedback', () => {
       await settle()
     })
     expect(result.current.submit.error?.message).toBe('업로드가 제한되었습니다.')
-    expect(result.current.status).toMatchObject({ restriction: RESTRICTION, usable: false, authLabel: 'restricted' })
+    expect(result.current.status).toMatchObject({ restriction: RESTRICTION, usable: false, authLabel: 'normal' })
   })
 })

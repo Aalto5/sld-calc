@@ -106,8 +106,10 @@ export interface LegacyCommonOptions {
   readonly fetch: FakeFetch['fetch']
   readonly storage?: Readonly<Record<string, string>>
   readonly randomBytes?: (length: number) => Uint8Array
-  /** Also load common/feedback.js with the feedback dialog, opened from this view. */
+  /** Also load common/feedback.js with the feedback dialog, opened from this view. Implies `header`. */
   readonly feedbackView?: 'unitboard' | 'checklist' | 'builder'
+  /** Give the page index.html's `#globalHeader .gh-right`, where player.js mounts its chip (#btnGlobalPlayer). */
+  readonly header?: boolean
   readonly appVersion?: string
 }
 
@@ -159,7 +161,12 @@ function feedbackMarkup(view: string): string {
   const nav = `<nav><button type="button" class="gh-nav-btn" aria-current="page" data-view="${view}"></button></nav>`
   // The builder panel's own entry (index.html #traitPresetFeedbackOpen), the way in from the builder view.
   const presetTrigger = '<button type="button" id="traitPresetFeedbackOpen" hidden>건의하기</button>'
-  return `<button type="button" id="btnGlobalFeedback">건의하기</button>${nav}${presetTrigger}${html.slice(start, end + '</dialog>'.length)}`
+  return `${headerMarkup('<button type="button" id="btnGlobalFeedback">건의하기</button>')}${nav}${presetTrigger}${html.slice(start, end + '</dialog>'.length)}`
+}
+
+/** index.html's header, as far as player.js needs it: the chip goes before #btnGlobalFeedback in `.gh-right`. */
+function headerMarkup(right = ''): string {
+  return `<header id="globalHeader"><div class="gh-right">${right}</div></header>`
 }
 
 /** Lets pending promises and zero-delay timers run (a few rounds, for chained awaits). */
@@ -203,6 +210,8 @@ export async function loadLegacyCommon(options: LegacyCommonOptions): Promise<Le
   if (options.feedbackView) {
     patchRadioNodeList(win)
     win.document.body.innerHTML = feedbackMarkup(options.feedbackView)
+  } else if (options.header) {
+    win.document.body.innerHTML = headerMarkup()
   }
   const run = (file: string) => win.eval(fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'))
   run('common/player.js')
@@ -290,8 +299,18 @@ export interface LegacyUpdateCheck {
   readonly window: any
   /** URLs passed to location.replace (the reloads). */
   readonly replaced: string[]
+  /** showToast calls (the update notices), in order. */
+  readonly toasts: LegacyToastCall[]
   setHidden(hidden: boolean): void
   close(): Promise<void>
+}
+
+export interface LegacyToastCall {
+  readonly message: string
+  readonly type: string
+  readonly durationMs: number
+  readonly title: string
+  readonly action: { readonly label: string; readonly run: () => void } | null
 }
 
 export interface LegacyUpdateCheckOptions {
@@ -300,20 +319,21 @@ export interface LegacyUpdateCheckOptions {
   /** history.state of the page when the script runs. */
   readonly historyState?: unknown
   readonly fetch: FakeFetch['fetch']
-  /** window.APP_VERSION of the page (the "current build"). */
+  /** window.APP_VERSION and window.APP_BUILD of the page: the current build is `${appVersion}-${appBuild}`. */
   readonly appVersion: string
+  readonly appBuild: string
   /** Make sessionStorage throw, as when storage access is blocked. */
   readonly blockSessionStorage?: boolean
 }
 
-/** The update check part of index.html's first inline script (nexusCleanUpdateParams up to its timers). */
+/** The update check part of index.html's first inline script (nexusCleanUpdateParams to the end of the script). */
 function legacyUpdateScript(): string {
   const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8')
   const start = html.indexOf('window.nexusCleanUpdateParams = function(){')
   const interval = html.indexOf('setInterval(window.nexusCheckIndexUpdate, 180000);', start)
-  const end = html.indexOf('}', interval)
+  const end = html.indexOf('</script>', interval)
   if (start < 0 || interval < 0 || end < 0) throw new Error('test-support: the update check script was not found in index.html')
-  return html.slice(start, end + 1)
+  return html.slice(start, end)
 }
 
 /**
@@ -335,6 +355,10 @@ export function loadLegacyUpdateCheck(options: LegacyUpdateCheckOptions): Legacy
   win.setInterval = (callback: () => void, delay?: number) => setInterval(callback, delay)
   win.clearInterval = (id: ReturnType<typeof setInterval>) => clearInterval(id)
   win.APP_VERSION = options.appVersion
+  win.APP_BUILD = options.appBuild
+  const toasts: LegacyToastCall[] = []
+  win.showToast = (message: string, type: string, durationMs: number, title: string, action?: LegacyToastCall['action']) =>
+    void toasts.push({ message, type, durationMs, title, action: action ?? null })
   if (options.blockSessionStorage) {
     Object.defineProperty(win, 'sessionStorage', {
       configurable: true,
@@ -352,6 +376,7 @@ export function loadLegacyUpdateCheck(options: LegacyUpdateCheckOptions): Legacy
   return {
     window: win,
     replaced,
+    toasts,
     setHidden: (next) => {
       hidden = next
       win.document.dispatchEvent(new win.Event('visibilitychange'))

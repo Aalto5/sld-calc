@@ -1,6 +1,6 @@
 /**
- * section#feedbackPlayerEditor: the player identity of the feedback form, with the markup of
- * index.html and the states of common/player.js bindProfileEditor. What it shows comes from the
+ * The player editor inside the header's player popover: the markup common/player.js
+ * buildPlayerPop writes and the states of its bindProfileEditor. What it shows comes from the
  * PlayerEditorModel snapshot, which changes at the moments legacy redraws.
  */
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
@@ -9,21 +9,17 @@ import { useDataText } from '~/i18n/data-text'
 import { useLanguage } from '~/i18n/language'
 import { useMessages, type Translator } from '~/i18n/messages'
 import { fitPlayerSummary } from './fit-summary'
-import { feedbackMessages } from './messages'
+import { playerMessages } from './messages'
 import type { EditLabel, EditorSnapshot, EditorStatus, PlayerEditorModel, SuffixValue } from './player-editor'
 
 export interface PlayerEditorProps {
   readonly model: PlayerEditorModel
   readonly snapshot: EditorSnapshot
-  /** A submission is in flight: legacy disables every control of the form. */
-  readonly locked: boolean
-  /** The hidden `player` field: the name of a usable profile, else ''. */
-  readonly player: string
 }
 
-type Messages = Translator<typeof feedbackMessages>
+type Messages = Translator<typeof playerMessages>
 
-const EDIT_LABELS = { change: 'editChange', restricted: 'editRestricted', reauth: 'editReauth' } as const satisfies Record<EditLabel, string>
+const EDIT_LABELS = { change: 'editChange', reauth: 'editReauth' } as const satisfies Record<EditLabel, string>
 
 function suffixText(t: Messages, suffix: SuffixValue): string {
   switch (suffix.kind) {
@@ -47,8 +43,8 @@ function statusText(t: Messages, status: EditorStatus): string {
   return t('lookupFailed')
 }
 
-export function PlayerEditor({ model, snapshot: s, locked, player }: PlayerEditorProps) {
-  const t = useMessages(feedbackMessages)
+export function PlayerEditor({ model, snapshot: s }: PlayerEditorProps) {
+  const t = useMessages(playerMessages)
   const dataText = useDataText()
   const lang = useLanguage()
   const summaryRef = useRef<HTMLDivElement>(null)
@@ -92,7 +88,7 @@ export function PlayerEditor({ model, snapshot: s, locked, player }: PlayerEdito
     return () => cancelAnimationFrame(frame)
   }, [s.layout, lang])
 
-  // And again whenever the summary's width changes (it is 0 while the dialog is closed).
+  // And again whenever the summary's width changes (it is 0 while the popover is closed).
   useEffect(() => {
     const summary = summaryRef.current
     if (!summary || typeof ResizeObserver === 'undefined') return
@@ -109,7 +105,6 @@ export function PlayerEditor({ model, snapshot: s, locked, player }: PlayerEdito
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-    // Also keeps Enter from submitting the feedback form.
     event.preventDefault()
     model.enter()
   }
@@ -120,11 +115,9 @@ export function PlayerEditor({ model, snapshot: s, locked, player }: PlayerEdito
   const status = statusText(t, s.status)
 
   return (
-    <section className="gh-feedback-identity" id="feedbackPlayerEditor" data-player-editor-root="" aria-labelledby="feedbackPlayerTitle">
-      <h4 id="feedbackPlayerTitle">{t('playerInfo')}</h4>
-      <input type="hidden" name="player" value={player} disabled={locked} />
+    <section className="gh-feedback-identity" data-player-editor-root="">
       <div className="gh-feedback-lookup" data-player-summary="" hidden={s.editing} data-auth={s.auth} ref={summaryRef}>
-        <div className="gh-feedback-player-summary">
+        <div className="nx-auth-lines">
           <strong data-player-name="">
             {/* Keyed by the refresh, as legacy recreates these elements: no fitted size lingers. */}
             {profile && (
@@ -134,15 +127,22 @@ export function PlayerEditor({ model, snapshot: s, locked, player }: PlayerEdito
             )}
           </strong>
           <small data-player-suffix="">
-            {profile && <span key={`label-${s.layout}`}>{t(profile.temporary ? 'suffixAuthStatus' : 'suffixHandle')}</span>}
             {profile && (
               <strong key={`value-${s.layout}`} title={suffix}>
                 {suffix}
               </strong>
             )}
           </small>
+          <small className="nx-auth-ip" data-player-ip="" hidden={!s.ip}>
+            {s.ip && (
+              <>
+                <b>IP</b>
+                {s.ip}
+              </>
+            )}
+          </small>
         </div>
-        <button type="button" data-player-edit="" disabled={locked || s.editDisabled} ref={editRef} onClick={() => model.edit()}>
+        <button type="button" data-player-edit="" disabled={s.editDisabled} ref={editRef} onClick={() => model.edit()}>
           {t(EDIT_LABELS[s.editLabel])}
         </button>
       </div>
@@ -156,26 +156,19 @@ export function PlayerEditor({ model, snapshot: s, locked, player }: PlayerEdito
             aria-label={t(emergency ? 'emergencyLabel' : 'handleLabel')}
             placeholder={t(emergency ? 'emergencyPlaceholder' : s.inputMode === 'down' ? 'downPlaceholder' : 'handlePlaceholder')}
             type={emergency ? 'password' : 'text'}
-            disabled={locked || s.inputDisabled}
+            disabled={s.inputDisabled}
             ref={inputRef}
             onKeyDown={onKeyDown}
           />
-          <button type="button" data-player-lookup="" aria-busy={s.busy ? 'true' : undefined} disabled={locked || s.lookupDisabled} onClick={() => void model.lookup()}>
+          <button type="button" data-player-lookup="" aria-busy={s.busy ? 'true' : undefined} disabled={s.lookupDisabled} onClick={() => void model.lookup()}>
             {t(s.busy ? 'lookupBusy' : 'lookup')}
           </button>
         </div>
-        <button type="button" data-player-cancel="" hidden={s.cancelHidden} disabled={locked} onClick={() => model.cancel()}>
+        <button type="button" data-player-cancel="" hidden={s.cancelHidden} onClick={() => model.cancel()}>
           {t('editorCancel')}
         </button>
       </div>
-      <p
-        id="feedbackLookupStatus"
-        data-player-status=""
-        role="status"
-        aria-live="polite"
-        hidden={!status}
-        data-error={s.status.kind === 'error' && status ? '' : undefined}
-      >
+      <p data-player-status="" role="status" aria-live="polite" hidden={!status} data-error={s.status.kind === 'error' && status ? '' : undefined}>
         {status}
       </p>
     </section>

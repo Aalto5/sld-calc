@@ -1,5 +1,5 @@
 /**
- * Toasts, matching the legacy showToast(message, type, durationMs, title) (index.html §16,
+ * Toasts, matching the legacy showToast(message, type, durationMs, title, action) (index.html §16,
  * script#commonToast):
  *
  * - empty or blank messages are ignored; the text is trimmed;
@@ -7,7 +7,11 @@
  *   fades out) is not repeated; the call only re-raises the layer;
  * - at most 4 at once: the oldest is removed at once, without the exit animation;
  * - it stays 3 s (ok), 4 s (warn) or 5.6 s (err or multi-line) unless a positive duration is
- *   given, then fades out (`dismissed`, 220 ms) and is removed; the close button does the same.
+ *   given, then fades out (`dismissed`, 220 ms) and is removed; the close button does the same;
+ * - an action adds button.toast-action (label, default 확인) under the text; a click runs it
+ *   once. Upstream V5 wired the close listener to the first button, which is then the action
+ *   button, so the close button did nothing; this fork's index.html binds it to .toast-close,
+ *   as here.
  *
  * <ToastHost/> (shell) renders the list into #toastRoot, adds `.show` one frame after a toast
  * appears and moves the root into the top-most open modal dialog.
@@ -20,12 +24,19 @@ import { createStore } from '@tanstack/react-store'
 
 export type ToastType = 'ok' | 'warn' | 'err'
 
+export interface ToastAction {
+  /** Button text, already in the display language (legacy default: 확인). */
+  readonly label?: string
+  readonly run: () => void
+}
+
 export interface ToastItem {
   readonly id: number
   readonly type: ToastType
   /** Explicit title, or null for the default title of the type. */
   readonly title: string | null
   readonly message: string
+  readonly action: ToastAction | null
   readonly durationMs: number
   /** Legacy data-toast-key: JSON [type, heading, message]. */
   readonly key: string
@@ -71,7 +82,7 @@ function clearTimer(id: number): void {
   timers.delete(id)
 }
 
-export function showToast(message: unknown, type: ToastType = 'ok', durationMs?: number, title?: string): void {
+export function showToast(message: unknown, type: ToastType = 'ok', durationMs?: number, title?: string, action?: ToastAction): void {
   const text = String(message ?? '').trim()
   if (!text) return
   const key = toastKey(type, title, text)
@@ -86,6 +97,7 @@ export function showToast(message: unknown, type: ToastType = 'ok', durationMs?:
     type,
     title: title || null,
     message: text,
+    action: action && typeof action.run === 'function' ? action : null,
     durationMs: Number.isFinite(requested) && requested > 0 ? requested : defaultToastDuration(type, text),
     key,
     shown: false,

@@ -39,7 +39,7 @@ forEachViewport(test, (viewport) => {
     await gotoApp(appPage, '/')
 
     await expectRegionParity(legacyPage, appPage, '#globalHeader', {
-      // Legacy says "· V4", the app "· V5".
+      // Leave out a subtree that is meant to differ.
       ignoreSelectors: ['#nexusHeaderVersion'],
     })
     await expectRegionParity(legacyPage, appPage, '#mainLayout', { opaqueSelectors: ['svg'] })

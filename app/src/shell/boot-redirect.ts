@@ -5,8 +5,10 @@
  *   `?nexusStandalone=build` is the app's /popout/materials; `?nexusStandalone=all` (combined)
  *   and `?dpsWindow=board|utility|both` (builder windows) stay legacy pages, so they go to the
  *   legacy site with the same query. The priority is legacy's: all, then build, then dpsWindow.
- * - Legacy setupInitialView (nexus/app.js:2170–2180): a main window opened on the unit board
- *   shows the builder when `nexusLastMainView` is exactly 'builder'.
+ * - Legacy setupInitialView (nexus/app.js): `?view=unitboard|checklist|builder` (the install
+ *   shortcuts of asset/brand/site.webmanifest) opens that view and is removed from the address.
+ *   Otherwise a main window opened on the unit board shows the builder when `nexusLastMainView`
+ *   is exactly 'builder'.
  *
  * Both rewrite the address with history replace, as the boot is not a navigation the user made.
  */
@@ -25,6 +27,14 @@ export interface BootRedirectOptions {
 }
 
 const BUILDER_WINDOW_VIEWS = ['board', 'utility', 'both']
+
+/** The app path (after the base) of each `?view=` value. */
+const VIEW_PATHS: Readonly<Record<string, string>> = { unitboard: '', checklist: 'checklist', builder: 'builder' }
+
+/** One of the main window's routes: /, /checklist or /builder. */
+function isMainPath(pathname: string, appBase: string): boolean {
+  return isAppRoot(pathname, appBase) || Object.values(VIEW_PATHS).some((view) => view && (pathname === `${appBase}${view}` || pathname === `${appBase}${view}.html`))
+}
 
 /** The legacy window mode a query selects (index.html:47–51), or null for the main window. */
 export function legacyWindowMode(params: URLSearchParams): 'combined' | 'nexus' | 'builder' | null {
@@ -48,6 +58,13 @@ export function resolveBootRedirect(url: URL, options: BootRedirectOptions): Boo
     params.delete('dpsWindow')
     const query = params.toString()
     return { kind: 'app', path: `${options.appBase}popout/materials${query ? `?${query}` : ''}${url.hash}` }
+  }
+  const requested = url.searchParams.get('view')
+  if (mode === null && requested !== null && Object.hasOwn(VIEW_PATHS, requested) && isMainPath(url.pathname, options.appBase)) {
+    const params = new URLSearchParams(url.search)
+    params.delete('view')
+    const query = params.toString()
+    return { kind: 'app', path: `${options.appBase}${VIEW_PATHS[requested]}${query ? `?${query}` : ''}${url.hash}` }
   }
   if (isAppRoot(url.pathname, options.appBase) && options.lastMainView === 'builder') {
     return { kind: 'app', path: `${options.appBase}builder${url.search}${url.hash}` }

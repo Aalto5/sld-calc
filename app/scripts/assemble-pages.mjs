@@ -20,8 +20,9 @@ function argValue(name, fallback) {
 }
 
 // Files the legacy site needs at runtime. README.md, RELEASE_NOTES.md and asset/readme are
-// documentation only, and app/ is source, so none of them are published.
-const LEGACY_ENTRIES = ['index.html', 'nexus', 'build', 'common', 'asset/brand', 'asset/jw']
+// documentation only, and app/ is source, so none of them are published. sw.js is the service
+// worker legacy index.html registers next to itself (page navigations skip the HTTP cache).
+const LEGACY_ENTRIES = ['index.html', 'sw.js', 'nexus', 'build', 'common', 'asset/brand', 'asset/jw']
 const ROOT_ONLY = ['googlec03dd31e5a5edd69.html']
 
 const outDir = path.resolve(appDir, argValue('--out', 'dist/pages'))

@@ -1,16 +1,42 @@
 // @vitest-environment happy-dom
 /**
  * The deploy update check against the legacy one (the inline script of index.html, run in its
- * own happy-dom window on the same fake clock). Legacy fetched its own page and read
- * `window.APP_VERSION`; the port reads `buildId` from version.json. Each test serves the same
- * "deployed build" to both and compares when they check and how they reload.
+ * own happy-dom window on the same fake clock). Legacy fetches its own page and reads
+ * `window.APP_VERSION` and `window.APP_BUILD`; the port reads `buildId` from version.json. Each
+ * test serves the same "deployed build" to both and compares when they check, how they reload
+ * and the notices they show. Legacy names a build `<version>-<build>`, so its URLs and keys are
+ * compared without the `GH-V6-` prefix.
  */
 import { act, renderHook } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILD_ID } from '~/config'
+import type * as Toast from '~/ui/toast'
 import { apiKeys } from './keys'
 import { fakeFetch, loadLegacyUpdateCheck, type FakeAnswer, type LegacyUpdateCheck } from './test-support'
+
+/** window.APP_VERSION of the legacy page and of every build served to it. */
+const LEGACY_VERSION = 'GH-V6'
+
+/** A legacy build name (`GH-V6-b2`) as the port's id (`b2`), in a URL, a key or a list of them. */
+function asPortId<T extends string | readonly string[] | Readonly<Record<string, string>>>(value: T): T {
+  const strip = (text: string) => text.replaceAll(`${LEGACY_VERSION}-`, '')
+  if (typeof value === 'string') return strip(value) as T
+  if (Array.isArray(value)) return value.map(strip) as unknown as T
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [strip(key), strip(entry as string)])) as T
+}
+
+/** The toast module of the latest loadUpdate() (vi.resetModules gives each its own store). */
+let toast: typeof Toast | null = null
+
+function toastItems() {
+  return toast?.toastStore.get().items ?? []
+}
+
+/** The port's toasts as legacy's showToast calls. */
+function portNotices() {
+  return toastItems().map((item) => ({ message: item.message, type: item.type, durationMs: item.durationMs, title: item.title, label: item.action?.label ?? null }))
+}
 
 /** The page as loaded: a route, a query, the legacy check param and a hash. */
 const PAGE = '/site/next/checklist?tab=units&__nexus_check=123#top'
@@ -22,7 +48,8 @@ type Deployment = string | FakeAnswer
 /** A fresh update.ts (its boot URL is read again) with the Query instance it uses. */
 async function loadUpdate() {
   vi.resetModules()
-  const [update, query] = await Promise.all([import('./update'), import('@tanstack/react-query')])
+  const [update, query, toastModule] = await Promise.all([import('./update'), import('@tanstack/react-query'), import('~/ui/toast')])
+  toast = toastModule
   return { ...update, QueryClient: query.QueryClient, QueryClientProvider: query.QueryClientProvider }
 }
 
@@ -30,11 +57,11 @@ async function loadUpdate() {
 function servers(deployment: () => Deployment) {
   const legacy = fakeFetch(() => {
     const current = deployment()
-    return typeof current === 'string' ? { text: `<!doctype html><script>window.APP_VERSION = "${current}";</script>` } : current
+    return typeof current === 'string' ? { text: `<!doctype html><script>window.APP_VERSION = "${LEGACY_VERSION}"; window.APP_BUILD = "${current}";</script>` } : current
   })
   const port = fakeFetch(() => {
     const current = deployment()
-    return typeof current === 'string' ? { body: { buildId: current, version: 'V5', layout: 'app' } } : current
+    return typeof current === 'string' ? { body: { buildId: current, version: LEGACY_VERSION, layout: 'app' } } : current
   })
   return { legacy, port }
 }
@@ -42,7 +69,7 @@ function servers(deployment: () => Deployment) {
 const cleanups: (() => void | Promise<void>)[] = []
 
 function startLegacy(fetch: ReturnType<typeof fakeFetch>['fetch'], options: { historyState?: unknown; blockSessionStorage?: boolean } = {}): LegacyUpdateCheck {
-  const legacy = loadLegacyUpdateCheck({ url: location.href, fetch, appVersion: BUILD_ID, ...options })
+  const legacy = loadLegacyUpdateCheck({ url: location.href, fetch, appVersion: LEGACY_VERSION, appBuild: BUILD_ID, ...options })
   cleanups.push(legacy.close)
   return legacy
 }
@@ -84,6 +111,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+  toast?.clearToasts()
+  toast = null
   // Before sessionStorage.clear(): one test blocks sessionStorage.
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -154,38 +183,65 @@ describe('when it checks, against index.html', () => {
 })
 
 describe('reloading, against index.html', () => {
-  it('reloads once per tab and build, to the current URL plus fresh=<build>', async () => {
+  it('reloads once per tab and build when the first check finds it, to the current URL plus fresh=<build>', async () => {
     vi.useFakeTimers()
-    let deployment: Deployment = 'b2'
-    const served = servers(() => deployment)
+    const served = servers(() => 'b2')
     const legacy = startLegacy(served.legacy.fetch)
     const port = await startPort(served.port.fetch)
-    const sessions = () => ({ legacy: { ...legacy.window.sessionStorage }, port: { ...sessionStorage } })
 
     await vi.advanceTimersByTimeAsync(1_200)
     await flush()
     expect(port.replaced).toEqual([`${location.origin}/site/next/checklist?tab=units&fresh=b2#top`])
-    expect(port.replaced).toEqual(legacy.replaced)
-    expect(sessions().port).toEqual({ 'nexus-auto-refresh:b2': '1' })
-    expect(sessions().port).toEqual(sessions().legacy)
+    expect(port.replaced).toEqual(asPortId(legacy.replaced))
+    expect({ ...sessionStorage }).toEqual({ 'nexus-auto-refresh:b2': '1' })
+    expect({ ...sessionStorage }).toEqual(asPortId({ ...legacy.window.sessionStorage }))
+  })
 
-    // Still the same new build on the next checks: no second reload.
+  it('offers a later build in a notice, once per build, whose button reloads', async () => {
+    vi.useFakeTimers()
+    let deployment: Deployment = BUILD_ID
+    const served = servers(() => deployment)
+    const legacy = startLegacy(served.legacy.fetch)
+    const port = await startPort(served.port.fetch)
+    await vi.advanceTimersByTimeAsync(1_200)
+    await flush()
+
+    // Found while in use (focus, visibility, the 180 s poll): no reload, a notice instead.
+    deployment = 'b2'
     focus(legacy)
     await flush()
     await vi.advanceTimersByTimeAsync(180_000)
     await flush()
-    expect(port.replaced).toHaveLength(1)
-    expect(port.replaced).toEqual(legacy.replaced)
+    expect(port.replaced).toEqual([])
+    expect(legacy.replaced).toEqual([])
+    const expected = {
+      message: '새로고침하면 바로 적용되며, 다음에 열 때도 자동 적용됩니다.',
+      type: 'ok',
+      durationMs: 86_400_000,
+      title: `새 버전 ${LEGACY_VERSION}`,
+      label: '새로고침',
+    }
+    expect(legacy.toasts.map(({ action, ...call }) => ({ ...call, label: action?.label ?? null }))).toEqual([expected])
+    expect(portNotices()).toEqual([expected])
 
-    // Another build (also an older one: legacy compared with !==) reloads again; the same one never.
-    for (const next of ['b3', 'a1', BUILD_ID]) {
+    // Another build gets its own notice; the same one or the current one none. (The first one is
+    // closed first: like legacy's showToast, the port drops a toast equal to one still shown.)
+    toast!.clearToasts()
+    for (const next of ['b3', 'b3', BUILD_ID]) {
       deployment = next
       focus(legacy)
       await flush()
     }
-    expect(port.replaced.map((url) => new URL(url).searchParams.get('fresh'))).toEqual(['b2', 'b3', 'a1'])
-    expect(port.replaced).toEqual(legacy.replaced)
-    expect(sessions().port).toEqual(sessions().legacy)
+    expect(legacy.toasts).toHaveLength(2)
+    expect(portNotices()).toHaveLength(1)
+
+    // The button reloads to that build's fresh URL, without the reload-once guard.
+    legacy.toasts[1]!.action!.run()
+    toastItems()[0]!.action!.run()
+    expect(port.replaced).toEqual([`${location.origin}/site/next/checklist?tab=units&fresh=b3#top`])
+    expect(port.replaced).toEqual(asPortId(legacy.replaced))
+    expect({ ...sessionStorage }).toEqual({})
+    expect({ ...legacy.window.sessionStorage }).toEqual({})
   })
 
   it('does not reload after the reload (same tab, the guard is set)', async () => {
@@ -194,7 +250,7 @@ describe('reloading, against index.html', () => {
     sessionStorage.setItem('nexus-auto-refresh:b2', '1')
     const served = servers(() => 'b2')
     const legacy = startLegacy(served.legacy.fetch)
-    legacy.window.sessionStorage.setItem('nexus-auto-refresh:b2', '1')
+    legacy.window.sessionStorage.setItem(`nexus-auto-refresh:${LEGACY_VERSION}-b2`, '1')
     const port = await startPort(served.port.fetch)
     await vi.advanceTimersByTimeAsync(1_200)
     await flush()
@@ -249,12 +305,14 @@ describe('deliberate differences', () => {
     const port = await startPort(served.port.fetch)
     await vi.advanceTimersByTimeAsync(1_200)
     await flush()
-    expect(legacy.replaced.map((url) => new URL(url).searchParams.get('fresh'))).toEqual(['b2'])
+    expect(asPortId(legacy.replaced).map((url) => new URL(url).searchParams.get('fresh'))).toEqual(['b2'])
     expect(port.replaced).toEqual([])
-    // A newer build than the one this page was reloaded for still reloads.
+    // A newer build than the one this page was reloaded for is offered as usual.
     deployment = 'b3'
     focus(legacy)
     await flush()
+    expect(portNotices().map((notice) => notice.title)).toEqual([`새 버전 ${LEGACY_VERSION}`])
+    toastItems()[0]!.action!.run()
     expect(port.replaced.map((url) => new URL(url).searchParams.get('fresh'))).toEqual(['b3'])
   })
 
@@ -324,7 +382,7 @@ describe('useUpdateCheck', () => {
       await vi.advanceTimersByTimeAsync(1_200)
       await flush()
     })
-    expect(result.current).toEqual({ deployed: { buildId: 'b2', version: 'V5', layout: 'app' }, updateAvailable: true })
+    expect(result.current).toEqual({ deployed: { buildId: 'b2', version: LEGACY_VERSION, layout: 'app' }, updateAvailable: true })
     expect(client.getQueryData(apiKeys.update.version())).toEqual(result.current.deployed)
     expect(replaced).toHaveLength(1)
     unmount()

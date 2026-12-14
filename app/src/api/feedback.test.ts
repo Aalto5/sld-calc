@@ -323,13 +323,12 @@ describe('form rules, against the dialog', () => {
     for (const sample of samples) {
       input = { ...input, ...sample }
       legacy.fill(sample)
-      const gate = { usable, editing: false, sending: false }
+      const gate = { usable, sending: false }
       expect(!canSubmitFeedback(input, gate), JSON.stringify(sample)).toBe(legacy.submitDisabled())
       expect([feedbackCounter('subject', input.subject), feedbackCounter('content', input.content)]).toEqual(legacy.counters())
     }
-    expect(canSubmitFeedback(input, { usable: false, editing: false, sending: false })).toBe(false)
-    expect(canSubmitFeedback(input, { usable: true, editing: true, sending: false })).toBe(false)
-    expect(canSubmitFeedback(input, { usable: true, editing: false, sending: true })).toBe(false)
+    expect(canSubmitFeedback(input, { usable: false, sending: false })).toBe(false)
+    expect(canSubmitFeedback(input, { usable: true, sending: true })).toBe(false)
   })
 
   it('preselects the category of the view the dialog is opened from', async () => {

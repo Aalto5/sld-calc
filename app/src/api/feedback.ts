@@ -71,15 +71,16 @@ export function feedbackIssues(input: FeedbackInput): FeedbackIssue[] {
 export interface FeedbackGate {
   /** Legacy profileUsable() (PlayerStatus.usable). */
   readonly usable: boolean
-  /** The player editor is open. */
-  readonly editing: boolean
   /** A submission is in flight. */
   readonly sending: boolean
 }
 
-/** Whether the submit button is enabled (common/feedback.js:34). */
+/**
+ * Whether the submit button is enabled (common/feedback.js refreshFeedback). Since V6 the dialog
+ * has no player editor: the player is the one verified with the header's chip.
+ */
 export function canSubmitFeedback(input: FeedbackInput, gate: FeedbackGate): boolean {
-  return !gate.sending && gate.usable && !gate.editing && feedbackIssues(input).length === 0
+  return !gate.sending && gate.usable && feedbackIssues(input).length === 0
 }
 
 /**

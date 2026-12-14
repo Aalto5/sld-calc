@@ -1,6 +1,6 @@
 /**
- * The player editor of the feedback dialog: a port of common/player.js bindProfileEditor
- * (player.js:139-190), the DOM side of the identity that ~/api/player keeps.
+ * The player editor of the header's player popover: a port of common/player.js
+ * bindProfileEditor (player.js:147-197), the DOM side of the identity that ~/api/player keeps.
  *
  * Legacy recomputes the editor's DOM only at given moments (refresh, sync, typing, a lookup's
  * start and end), reading the player state live at each of them. This model keeps that timing:
@@ -24,10 +24,10 @@ import {
 } from '~/api/player'
 
 /** Legacy summary `data-auth`. */
-export type EditorAuth = 'restricted' | 'temporary' | 'reauth' | 'normal'
+export type EditorAuth = 'temporary' | 'reauth' | 'normal'
 
-/** The edit button: 인증\n변경, 이용\n제한 or 재인증. */
-export type EditLabel = 'change' | 'restricted' | 'reauth'
+/** The edit button: 인증\n변경 or 재인증 (disabled, not relabelled, for a restricted profile). */
+export type EditLabel = 'change' | 'reauth'
 
 /** The summary's second line: the handle, or the state of a TEMP (emergency) verification. */
 export type SuffixValue = { readonly kind: 'handle'; readonly handle: string } | { readonly kind: 'temporary' | 'restored' | 'check' }
@@ -37,8 +37,6 @@ export interface SummaryProfile {
   readonly player: string
   /** A TEMP profile that is no longer usable: the name reads 재인증 필요. */
   readonly reauth: boolean
-  /** TEMP handle: the suffix label reads 인증 상태 instead of 고유번호. */
-  readonly temporary: boolean
   readonly suffix: SuffixValue
 }
 
@@ -66,6 +64,8 @@ export interface EditorSnapshot {
   readonly editDisabled: boolean
   /** null: no profile (the summary's name and suffix are empty). */
   readonly profile: SummaryProfile | null
+  /** The IP line (`[data-player-ip]`): the IP the last auth answer showed, or null (hidden). */
+  readonly ip: string | null
   readonly cancelHidden: boolean
   readonly inputMode: PlayerInputMode
   readonly value: string
@@ -121,6 +121,7 @@ export class PlayerEditorModel {
       editLabel: 'change',
       editDisabled: false,
       profile: null,
+      ip: null,
       cancelHidden: true,
       inputMode: 'handle',
       value: '',
@@ -221,19 +222,20 @@ export class PlayerEditorModel {
     this.shownKey = profileKey(profile)
     const d = this.draft
     d.editing = this.editingFlag
-    d.auth = restriction ? 'restricted' : temporary ? (usable ? 'temporary' : 'reauth') : 'normal'
-    d.editLabel = restriction ? 'restricted' : temporary && !usable ? 'reauth' : 'change'
+    d.auth = temporary ? (usable ? 'temporary' : 'reauth') : 'normal'
+    d.editLabel = temporary && !usable ? 'reauth' : 'change'
     d.editDisabled = !!restriction
     d.profile = profile
       ? {
           player: profile.player,
           reauth: temporary && !usable,
-          temporary,
           suffix: temporary ? { kind: usable ? 'temporary' : auth?.state === 'up' ? 'restored' : 'check' } : { kind: 'handle', handle: profile.handle },
         }
       : null
+    // Legacy appends the value as text, so anything truthy shows.
+    d.ip = auth?.ip ? String(auth.ip) : null
     d.cancelHidden = !profile || (temporary && !usable)
-    // The feedback editor has no prefill (bindProfileEditor's default returns '').
+    // The popover's editor has no prefill (bindProfileEditor's default returns '').
     d.value = !auth?.emergency && change && profile && !temporary ? profile.handle.slice(HANDLE_PREFIX.length) : ''
     this.lookupState()
     this.message()

@@ -1,4 +1,4 @@
-# NEXUS app (V5)
+# NEXUS app
 
 The TanStack rewrite of the 개복디 넥서스 web app. It replaces the legacy nexus side (unit codex,
 나의 조합, checklist, header, feedback) with a React app, and hosts the legacy DPS builder
@@ -55,11 +55,13 @@ site keeps being served from the `main` branch.
 
 Suggested rollout:
 
-1. Deploy `preview`, then use the app at `/site/next/` on real devices. The Worker API is
-   CORS-blocked from localhost, so the feedback dialog and player checks can only be tried for
-   real here.
-2. Deploy `cutover`. The app shell keeps the literal `window.APP_VERSION = "V5";`. Open legacy
-   V4 tabs poll `/site/index.html` for that literal and reload themselves into the app.
+1. Deploy `preview`, then use the app at `/site/next/` on real devices. The Worker API answers
+   only `https://nxsweb.github.io`, so player checks, feedback, the Hall of Fame and preset
+   saving work there and nowhere else: not on localhost, and not on a fork's Pages site.
+2. Deploy `cutover`. The app shell writes `window.APP_VERSION` (legacy's, read from
+   `index.html` at build time) and `window.APP_BUILD` (the build id) as literals, like legacy's
+   `index.html`. Open legacy tabs poll their page for those two values, so they see the app as a
+   new build and reload into it (at startup) or offer a 새로고침 notice (later).
    Legacy query parameters are redirected: `?nexusStandalone=build` goes to
    `/popout/materials`, and `?dpsWindow=…` and `?nexusStandalone=all` go to the legacy page.
 3. Roll back by deploying `preview` again, or by switching Pages back to the `main` branch.
@@ -86,6 +88,14 @@ types are in `src/features/builder/bridge-protocol.ts`. Every legacy change for 
 on that flag, and `tests/e2e/legacy-embed.spec.ts` checks that the existing legacy modes
 behave as before.
 
+Other changes this fork makes to the legacy files:
+
+- `common/player.js`: the entry gate only runs on the origins in `GATE_ORIGINS`
+  (`https://nxsweb.github.io`), or where `window.NEXUS_ENTRY_GATE` is `true`. Elsewhere the
+  header chip offers verification (state `none`, 플레이어 인증 / 미인증).
+- `index.html`: a toast's close button closes it, also when the toast has an action button.
+- `common/i18n.js`, `common/i18n-en.js`: the English toggle and its dictionary.
+
 ## Architecture
 
 ```
@@ -93,7 +103,8 @@ src/
   routes/       file routes: /, /checklist, /builder (pathless _app layout), /popout/materials
   shell/        AppRoot (boot, stores, update check), header, boot screen, toasts, document attrs
   features/     codex (unit board), inspector (나의 조합 + pop-out), checklist, feedback,
-                builder (iframe host and bridge)
+                player (header chip and its verification popover), builder (iframe host
+                and bridge)
   domain/       pure TypeScript port of the nexus logic: catalog, state, operations,
                 requirements, materials, essence, presets, search, persistence, checklist model
   state/        TanStack Store: nexus store loop, prefs, UI state, interaction timing
@@ -156,7 +167,13 @@ Each one is deliberate and documented in the module that makes it:
   for example, a re-selected completed target stayed visible until the next update.
 - Main windows follow storage changes made by other windows, and pop-outs never write.
 - Network errors show Korean texts instead of browser error strings.
-- The version label reads V5.
+- No entry gate and no blocked page. Legacy (V6) shows its entry gate only on
+  `https://nxsweb.github.io`, the one origin the Worker API serves; elsewhere it behaves as the
+  app does, and the header chip reads 플레이어 인증. Its blocked page for a restricted handle or
+  IP is not ported: the app hides the chip (restricted handle) or keeps its popover shut (IP
+  block), and disables the feedback fields.
+- An IP block that arrives in a verified player's auth check shows at once. Legacy shows it with
+  the next change, because its handle-restriction result overwrites the "changed" flag.
 - A keyboard press on a card stepper steps once; legacy ignored it.
 
 ## Not ported yet

@@ -4,7 +4,7 @@ import nexusCss from '@legacy/nexus/style.css?url'
 import feedbackCss from '@legacy/common/feedback.css?url'
 import checklistCss from '@legacy/nexus/checklist.css?url'
 import appCss from '~/styles/app.css?url'
-import { APP_VERSION, appUrl } from '~/config'
+import { APP_VERSION, appUrl, BUILD_ID } from '~/config'
 import { AppRoot } from '~/shell/AppRoot'
 import { BootScreen } from '~/shell/BootScreen'
 import { IconSprite } from '~/ui/icons'
@@ -26,6 +26,10 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { title: TITLE },
       { name: 'description', content: DESCRIPTION },
       { name: 'theme-color', content: '#090c12' },
+      // Installed from the home screen it opens as a standalone NEXUS window (asset/brand/site.webmanifest).
+      { name: 'mobile-web-app-capable', content: 'yes' },
+      { name: 'apple-mobile-web-app-capable', content: 'yes' },
+      { name: 'apple-mobile-web-app-title', content: 'NEXUS' },
       { property: 'og:type', content: 'website' },
       { property: 'og:url', content: SITE_URL },
       { property: 'og:title', content: TITLE },
@@ -48,15 +52,18 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { rel: 'icon', type: 'image/png', sizes: '48x48', href: appUrl('asset/brand/favicon-48.png') },
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: appUrl('asset/brand/favicon-32.png') },
       { rel: 'apple-touch-icon', sizes: '180x180', href: appUrl('asset/brand/apple-touch-icon.png') },
+      // Its start_url, scope and shortcuts (?view=) are relative to it, so they resolve to the app base.
+      { rel: 'manifest', href: appUrl('asset/brand/site.webmanifest') },
       // Legacy stylesheets, in the legacy order; app.css holds the new app's own rules.
       { rel: 'stylesheet', href: nexusCss },
       { rel: 'stylesheet', href: feedbackCss },
       { rel: 'stylesheet', href: checklistCss },
       { rel: 'stylesheet', href: appCss },
     ],
-    // Tabs still running the legacy site poll the page and reload when this literal changes
-    // (index.html nexusCheckIndexUpdate), so it must stay in exactly this form.
-    scripts: [{ children: `window.APP_VERSION = "${APP_VERSION}";` }],
+    // Tabs still running the legacy site poll the page and reload (or offer to) when these
+    // literals change (index.html nexusCheckIndexUpdate needs both), so they must stay in
+    // exactly this form.
+    scripts: [{ children: `window.APP_VERSION = "${APP_VERSION}"; window.APP_BUILD = "${BUILD_ID}";` }],
   }),
   component: RootDocument,
 })

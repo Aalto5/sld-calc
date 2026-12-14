@@ -4,6 +4,8 @@
  *
  * - the view nav (switchLayout): router navigation; the shown view's button is .active with
  *   aria-current="page";
+ * - the player chip (#btnGlobalPlayer, common/player.js): player verification, see
+ *   ~/features/player/PlayerChip;
  * - 건의하기 (#btnGlobalFeedback): hidden in the builder view, opens the feedback dialog;
  * - 프리셋 (#btnGlobalPreset): only in the builder view, drawn from the builder's preset state,
  *   toggles the preset manager inside the builder iframe;
@@ -19,6 +21,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { APP_VERSION, appUrl } from '~/config'
 import { requestChecklistUpdate } from '~/features/checklist/update-request'
 import { openFeedbackDialog } from '~/features/feedback/dialog-state'
+import { PlayerChip } from '~/features/player/PlayerChip'
 import { prepareBuilderWindow, toggleBuilderPresetManager, useBuilderPreset } from '~/features/builder/host-state'
 import { setLanguage, useLanguage } from '~/i18n/language'
 import { getMessages, useMessages } from '~/i18n/messages'
@@ -330,6 +333,7 @@ export function Header({ view }: { view: MainView }) {
       </div>
       <MainNav view={view} />
       <div className="gh-right">
+        <PlayerChip />
         <FeedbackButton hidden={view === 'builder'} />
         <PresetButton hidden={view !== 'builder'} />
         <WindowMenuButton />

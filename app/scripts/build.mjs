@@ -31,6 +31,14 @@ const LAYOUTS = {
   cutover: { appBase: mount, legacyBase: `${mount}legacy/` },
 }
 
+/** window.APP_VERSION of the legacy index.html (e.g. GH-V6): the app's version label by default. */
+function legacyAppVersion() {
+  const html = fs.readFileSync(path.join(appDir, '..', 'index.html'), 'utf8')
+  const match = /window\.APP_VERSION\s*=\s*["']([^"']+)["']/.exec(html)
+  if (!match) throw new Error('index.html: window.APP_VERSION not found')
+  return match[1]
+}
+
 function gitShortSha() {
   try {
     return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: appDir, encoding: 'utf8' }).trim()
@@ -51,7 +59,7 @@ const env = {
   ...process.env,
   NEXUS_APP_BASE: process.env.NEXUS_APP_BASE ?? layout.appBase,
   NEXUS_LEGACY_BASE: process.env.NEXUS_LEGACY_BASE ?? layout.legacyBase,
-  NEXUS_APP_VERSION: process.env.NEXUS_APP_VERSION ?? 'V5',
+  NEXUS_APP_VERSION: process.env.NEXUS_APP_VERSION ?? legacyAppVersion(),
   NEXUS_BUILD_ID: process.env.NEXUS_BUILD_ID ?? `${stamp}-${gitShortSha()}`,
 }
 

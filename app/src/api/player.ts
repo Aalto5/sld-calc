@@ -122,6 +122,10 @@ export interface AuthStatus {
   readonly checkedAt: number
   /** POST answers: the handle's restriction (null = none). Applied to the store, not read here. */
   readonly restriction?: unknown
+  /** The caller's IP as the server shows it (last part masked); shown in the player editor. */
+  readonly ip?: unknown
+  /** A block on the caller's IP (null = none). Applied to the store as `ipBlock`. */
+  readonly ipRestriction?: unknown
 }
 
 /** Legacy authState / authFetchedAt. */
@@ -148,6 +152,8 @@ export interface PlayerState {
   readonly profile: PlayerProfile | null
   /** What the server said about each handle's restriction (memory only; legacy `restrictions`). */
   readonly restrictions: ReadonlyMap<string, Restriction | null>
+  /** A block on this connection's IP, from /auth-status or an `ip_restricted` error (legacy `ipBlock`). */
+  readonly ipBlock: Restriction | null
   readonly auth: AuthSnapshot
   /** Player editors on screen (legacy polls while one is visible). */
   readonly editors: number
@@ -227,7 +233,7 @@ function identityOf(stored: PlayerState['stored']): Pick<PlayerState, 'ownerToke
 /** State of a fresh window: identity from localStorage, nothing confirmed by the server yet. */
 export function createInitialPlayerState(): PlayerState {
   const stored = readStored()
-  return { stored, ...identityOf(stored), restrictions: new Map(), auth: { status: null, fetchedAt: 0, seq: 0 }, editors: 0, revision: 0 }
+  return { stored, ...identityOf(stored), restrictions: new Map(), ipBlock: null, auth: { status: null, fetchedAt: 0, seq: 0 }, editors: 0, revision: 0 }
 }
 
 export const playerStore = createStore<PlayerState>(createInitialPlayerState())
@@ -356,6 +362,19 @@ export function restrictionMessage(restriction: Restriction, lang: Language = 'k
   return translate(apiMessages, lang, 'restrictionDetail', { reason: String(reason), endsAt })
 }
 
+/** Legacy ipRestriction(): the block on this connection's IP, or null. */
+export function ipRestriction(): Restriction | null {
+  return playerStore.get().ipBlock
+}
+
+/** Legacy applyIpBlock(): any object is the block, anything else clears it. True when it changed. */
+function applyIpBlock(value: unknown): boolean {
+  const next = value && typeof value === 'object' ? (value as Restriction) : null
+  if (JSON.stringify(next) === JSON.stringify(playerStore.get().ipBlock)) return false
+  playerStore.setState((prev) => ({ ...prev, ipBlock: next }))
+  return true
+}
+
 function applyRestriction(handle: string, restriction: Restriction | null): boolean {
   const previous = playerStore.get().restrictions.get(handle)
   playerStore.setState((prev) => {
@@ -368,13 +387,24 @@ function applyRestriction(handle: string, restriction: Restriction | null): bool
 
 /**
  * Legacy restrictionResponse(): records the restriction of an `upload_restricted` error body
- * (or ApiError). The key is the restriction's handle, or TEMP for a TEMP profile.
+ * (or ApiError). The key is the restriction's handle, or TEMP for a TEMP profile. An
+ * `ip_restricted` body sets the IP block instead.
  */
 export function applyRestrictionResponse(source: unknown, handle: string | undefined = playerProfile()?.handle): void {
-  const restriction = restrictionFromBody(isApiError(source) ? source.body : source)
+  const body = isApiError(source) ? source.body : source
+  if (applyIpRestrictedBody(body)) return
+  const restriction = restrictionFromBody(body)
   if (!restriction) return
   const key = handle === TEMP_HANDLE ? handle : restriction.handle
   if (key && applyRestriction(key, restriction)) notifyPlayerChange()
+}
+
+/** An `ip_restricted` body with its restriction: sets the IP block (notifying on a change). */
+function applyIpRestrictedBody(body: unknown): boolean {
+  const data = body as { code?: unknown; restriction?: unknown } | null
+  if (data?.code !== 'ip_restricted' || !data.restriction) return false
+  if (applyIpBlock(data.restriction)) notifyPlayerChange()
+  return true
 }
 
 /* ── /auth-status (player.js:26-42) ── */
@@ -386,6 +416,8 @@ const authStatusSchema = z.object({
   outageSince: z.int(),
   checkedAt: z.int(),
   restriction: z.unknown().optional(),
+  ip: z.unknown().optional(),
+  ipRestriction: z.unknown().optional(),
 })
 
 let authRequests = 0
@@ -415,7 +447,9 @@ async function fetchAuthStatus(): Promise<AuthStatus | null> {
       : { timeoutMs: API_TIMEOUTS.authStatus, schema: authStatusSchema }
   try {
     next = await apiRequest(AUTH_STATUS_PATH, request)
-    // Only when the identity and its restriction did not change meanwhile (player.js:36).
+    if (applyIpBlock(next.ipRestriction)) restrictionChanged = true
+    // Only when the identity and its restriction did not change meanwhile (player.js:36). As in
+    // legacy, this result replaces the IP block's change flag.
     if (
       handle &&
       Object.hasOwn(next, 'restriction') &&
@@ -437,7 +471,7 @@ function commitAuth(seq: number, next: AuthStatus | null, restrictionChanged: bo
   playerStore.setState((prev) => {
     if (seq < prev.auth.seq) return restrictionChanged ? { ...prev, revision: prev.revision + 1 } : prev
     const previous = prev.auth
-    const key = (status: AuthStatus | null) => JSON.stringify(status && [status.state, status.emergency, status.outageSince])
+    const key = (status: AuthStatus | null) => JSON.stringify(status && [status.state, status.emergency, status.outageSince, status.ip])
     // player.js:38: notify when the restriction or the outage state changed, or when a TEMP
     // profile's 120 s window may have lapsed since the previous answer.
     const changed =
@@ -526,6 +560,7 @@ export async function requestHandleLookup(
       invalid: 'lookupInvalid',
     })
   } catch (error) {
+    if (isApiError(error)) applyIpRestrictedBody(error.body)
     if (isApiError(error) && error.code === 'upload_restricted' && handle === playerProfile()?.handle && ownerToken() === owner) {
       await refreshAuthStatus(client, true)
     }
@@ -626,7 +661,7 @@ export async function ensureLookup(client: QueryClient, signal?: AbortSignal): P
   const profile = playerProfile()
   const token = ownerToken()
   if (profile?.handle === TEMP_HANDLE) await refreshAuthStatus(client, true)
-  if (restrictionFor(profile)) throw clientError('restricted')
+  if (ipRestriction() || restrictionFor(profile)) throw clientError('restricted')
   if (!profileUsable(profile) || !token || !profile) throw clientError(profile ? 'checkPlayerStatus' : 'registerHandle')
   const confirmed = confirmedLookup()
   if (confirmed) return confirmed

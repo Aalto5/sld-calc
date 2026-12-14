@@ -27,6 +27,9 @@ export default defineConfig({
     locale: 'ko-KR',
     timezoneId: 'Asia/Seoul',
     trace: 'retain-on-failure',
+    // Legacy registers sw.js (scope /site/) since V5. Its fetch of navigations would bypass
+    // page.route, which tests use to serve stub pages under /site/.
+    serviceWorkers: 'block',
   },
   projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } }],
   webServer: {

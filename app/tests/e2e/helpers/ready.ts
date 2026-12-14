@@ -222,6 +222,20 @@ export async function waitForReady(page: Page, options: LegacyReadyOptions = {})
   else await waitForLegacyReady(page, options)
 }
 
+/* ── Legacy quirks ── */
+
+/**
+ * The legacy lang bug: nexus/app.js resets `<html lang="ko">` after common/i18n.js chose
+ * English, so legacy's generic `sans-serif` texts (the player chip, 건의하기, EN/KO) use the
+ * Korean system font while the app, with lang="en", uses the Latin one. Undo it to compare the
+ * rest.
+ */
+export async function undoLegacyLangBug(legacyPage: Page): Promise<void> {
+  await legacyPage.evaluate(() => {
+    if (document.documentElement.classList.contains('nexus-lang-en')) document.documentElement.lang = 'en'
+  })
+}
+
 /* ── Navigation ── */
 
 /**

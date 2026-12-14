@@ -1,9 +1,14 @@
 /**
  * Parity of the feedback dialog (index.html dialog#creatorInfoDialog, common/feedback.js) and
- * its player editor (common/player.js bindProfileEditor): the legacy site and the app are
- * driven step by step with the same scripted Worker, and after each step the dialog's DOM and
+ * the header's player chip with the player editor in its popover (common/player.js mountChip,
+ * buildPlayerPop, bindProfileEditor): the legacy site and the app are driven step by step with
+ * the same scripted Worker, and after each step the dialog's, chip's and popover's DOM and
  * pixels, the toasts, the nexus.hall.* storage and the API requests must be the same.
- * Both open it with the header button #btnGlobalFeedback.
+ * Since V6 the player verifies with the chip (#btnGlobalPlayer); the dialog, opened with
+ * #btnGlobalFeedback, sends as that player.
+ *
+ * The tests run on 127.0.0.1, where legacy has no entry gate (only nxsweb.github.io has it), as
+ * the app: without a player the chip reads 플레이어 인증.
  */
 import type { Page, Request } from '@playwright/test'
 import {
@@ -18,6 +23,7 @@ import {
   gotoLegacy,
   readStorage,
   test,
+  undoLegacyLangBug,
   type ApiReply,
   type ApiStubs,
   type SnapshotOptions,
@@ -114,8 +120,7 @@ function apiCall(request: Request): ApiCall | null {
       /* keep the text */
     }
   }
-  // The app sends its own version label (V5), legacy window.APP_VERSION (V4).
-  if (url.pathname.endsWith('/feedback') && body && typeof body === 'object') body = { ...body, version: '<version>' }
+  // The feedback body's version is compared too: the app takes legacy's APP_VERSION at build time.
   return { method: request.method(), path: url.pathname.slice(API_PREFIX.length) + url.search, body }
 }
 
@@ -137,6 +142,8 @@ async function boot(legacyPage: Page, appPage: Page, lang: Lang): Promise<[Side,
     await legacyPage.waitForFunction(() => document.documentElement.classList.contains('nexus-lang-en'))
     await expect(legacyPage.locator('#feedbackTitle')).toHaveText('Feedback')
     await expect(appPage.locator('#feedbackTitle')).toHaveText('Feedback')
+    // The chip's label is in the generic sans-serif, whose font follows lang.
+    await undoLegacyLangBug(legacyPage)
   }
   return [legacy, app]
 }
@@ -155,13 +162,15 @@ async function both(sides: readonly Side[], step: (s: Side) => Promise<void>): P
 /* ── Comparisons ── */
 
 const DIALOG = '#creatorInfoDialog'
+const CHIP = '#btnGlobalPlayer'
+const POP = '#nexusPlayerPop'
 
 const SNAPSHOT: SnapshotOptions = {
   // Legacy moves #toastRoot into the open modal; toasts are compared on their own.
   ignoreSelectors: ['#toastRoot'],
   includeAttributes: [
     'name', 'placeholder', 'alt', 'maxlength', 'inputmode', 'autocomplete', 'required', 'rows', 'width', 'height', 'loading', 'decoding',
-    'target', 'rel', 'open', 'focusable', 'viewbox', 'fill', 'stroke', 'stroke-width', 'stroke-linejoin', 'd', 'cx', 'cy', 'r', 'rx',
+    'target', 'rel', 'open', 'focusable', 'viewbox', 'fill', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'd', 'cx', 'cy', 'r', 'rx',
   ],
   // The fields' values live in DOM properties (legacy never writes value attributes).
   includeProperties: ['value', 'checked'],
@@ -206,6 +215,11 @@ async function expectSameState(legacy: Side, app: Side, name: string, options: {
     await expect.poll(() => app.calls, { message: `${name}: API requests`, timeout: 10_000 }).toEqual(legacy.calls)
     expect(await hallStorage(app.page), `${name}: nexus.hall.* storage`).toEqual(await hallStorage(legacy.page))
     await expectRegionParity(legacy.page, app.page, DIALOG, SNAPSHOT)
+    await expectRegionParity(legacy.page, app.page, CHIP, SNAPSHOT)
+    // The popover is built on the chip's first click and then stays.
+    const built = await legacy.page.locator(POP).count()
+    expect(await app.page.locator(POP).count(), `${name}: popover built`).toBe(built)
+    if (built) await expectRegionParity(legacy.page, app.page, POP, SNAPSHOT)
     const legacyToasts = await toasts(legacy.page)
     // Earlier toasts may still be on screen: the step's own are the newest.
     if (options.toasts) expect(legacyToasts.slice(-options.toasts.length), `${name}: legacy toasts`).toEqual(options.toasts)
@@ -217,12 +231,35 @@ async function expectSameState(legacy: Side, app: Side, name: string, options: {
       await imagesLoaded(app.page)
       await expectVisualParity(legacy.page, app.page, { selector: DIALOG, style: SHOT_STYLE, name: `${name} dialog` })
     }
+    const popOpen = await legacy.page.locator(POP).isVisible()
+    expect(await app.page.locator(POP).isVisible(), `${name}: popover open`).toBe(popOpen)
+    if (popOpen) {
+      // Legacy places the popover synchronously when it (re)draws: in English the chip's label is
+      // still Korean then (renderChip writes it, the translator swaps it a microtask later), so
+      // its arrow and position are off by the width difference until the next placement. A resize
+      // makes legacy place it again from what it shows; the app's placement is compared as is.
+      if (await legacy.page.evaluate(() => document.documentElement.classList.contains('nexus-lang-en'))) {
+        await legacy.page.evaluate(() => window.dispatchEvent(new Event('resize')))
+      }
+      await expectVisualParity(legacy.page, app.page, { selector: POP, style: SHOT_STYLE, name: `${name} popover` })
+    }
   })
 }
 
 /* ── Steps ── */
 
-const editor = (page: Page) => page.locator('#feedbackPlayerEditor')
+const editor = (page: Page) => page.locator(`${POP} [data-player-editor-root]`)
+
+async function openPop(s: Side): Promise<void> {
+  await s.page.locator(CHIP).click()
+  await expect(s.page.locator(POP)).toBeVisible()
+  await s.page.mouse.move(1, 1)
+}
+
+async function closePop(s: Side): Promise<void> {
+  await s.page.keyboard.press('Escape')
+  await expect(s.page.locator(POP)).toBeHidden()
+}
 
 async function lookUp(s: Side, value: string): Promise<void> {
   await editor(s.page).locator('[data-player-handle]').fill(value)
@@ -272,17 +309,25 @@ function flows(lang: Lang): void {
   test.describe(`${lang}`, () => {
     test.describe('new player', () => {
       test.use({ seed: { ...language } })
-      test('lookup failure, lookup success, sending, success, error', async ({ legacyPage, appPage }) => {
+      test('no player in the dialog; lookup failure and success with the chip; sending, success, error', async ({ legacyPage, appPage }) => {
         const [legacy, app] = await boot(legacyPage, appPage, lang)
         const sides = [legacy, app]
 
         await both(sides, openDialog)
-        await expectSameState(legacy, app, 'no player')
+        await expectSameState(legacy, app, 'dialog without a player')
+        await both(sides, (s) => fillForm(s, '  유닛 조합 오류  ', '체크리스트에서\n조합이 틀립니다.'))
+        await expectSameState(legacy, app, 'form filled without a player')
+        await both(sides, async (s) => {
+          await s.page.keyboard.press('Escape')
+          await expect(s.page.locator(DIALOG)).toBeHidden()
+          await openPop(s)
+        })
+        await expectSameState(legacy, app, 'popover without a player')
 
         script.lookup = () => ({ status: 404, json: { error: '플레이어를 찾을 수 없습니다.' } })
         await both(sides, async (s) => {
           await lookUp(s, '1234567')
-          await expect(s.page.locator('#feedbackLookupStatus')).toHaveAttribute('data-error', '')
+          await expect(editor(s.page).locator('[data-player-status]')).toHaveAttribute('data-error', '')
         })
         await expectSameState(legacy, app, 'lookup failure')
 
@@ -298,8 +343,13 @@ function flows(lang: Lang): void {
         await both(sides, (s) => expect(editor(s.page).locator('[data-player-summary]')).toBeVisible())
         await expectSameState(legacy, app, 'lookup success', { toasts: [{ type: 'ok', title: t.playerCheck, text: t.verified }] })
 
-        await both(sides, (s) => fillForm(s, '  유닛 조합 오류  ', '체크리스트에서\n조합이 틀립니다.'))
-        await expectSameState(legacy, app, 'form filled')
+        // The dialog kept what was typed, and now sends as the verified player.
+        await both(sides, async (s) => {
+          await closePop(s)
+          await openDialog(s)
+          await expect(s.page.locator('#feedbackForm [type="submit"]')).toBeEnabled()
+        })
+        await expectSameState(legacy, app, 'dialog with the verified player')
 
         const sending = gate()
         script.feedback = sending.reply
@@ -341,14 +391,20 @@ function flows(lang: Lang): void {
 
     test.describe('restricted player', () => {
       test.use({ seed: { ...language, ...identity(HANDLE, PLAYER) } })
-      test('restriction', async ({ legacyPage, appPage }) => {
+      test('the chip is hidden; the app disables the dialog where legacy shows its blocked page', async ({ legacyPage, appPage }) => {
         script.restriction = { handle: HANDLE, reason: '도배', endsAt: NOW + 86_400_000 }
         const [legacy, app] = await boot(legacyPage, appPage, lang)
+        // Hidden with an empty state on both (legacy's blocked page also makes it inert).
         await both([legacy, app], async (s) => {
-          await openDialog(s)
-          await expect(editor(s.page).locator('[data-player-summary]')).toHaveAttribute('data-auth', 'restricted')
+          await expect(s.page.locator(CHIP)).toBeHidden()
+          await expect(s.page.locator(CHIP)).toHaveAttribute('data-state', '')
         })
-        await expectSameState(legacy, app, 'restriction')
+        // Legacy covers the page with its blocked page (#nexusGate), which the app does not port.
+        await expect(legacy.page.locator('#nexusGate[data-mode="blocked"]')).toBeVisible()
+        await expect(app.page.locator('#nexusGate')).toHaveCount(0)
+        await openDialog(app)
+        await expect(app.page.locator('#feedbackForm [name="subject"]')).toBeDisabled()
+        await expect(app.page.locator('#feedbackForm [type="submit"]')).toBeDisabled()
       })
     })
 
@@ -357,7 +413,7 @@ function flows(lang: Lang): void {
       test('change verification and cancel', async ({ legacyPage, appPage }) => {
         const [legacy, app] = await boot(legacyPage, appPage, lang)
         const sides = [legacy, app]
-        await both(sides, openDialog)
+        await both(sides, openPop)
         await expectSameState(legacy, app, 'verified')
         await both(sides, async (s) => {
           await editor(s.page).locator('[data-player-edit]').click()
@@ -376,16 +432,16 @@ function flows(lang: Lang): void {
       test.use({ seed: { ...language, nexusFontScaleV2: '1.3', ...identity('3-S2-1-12345678', LONG_NAME) } })
       test('the summary fits the handle and the name', async ({ legacyPage, appPage }) => {
         const [legacy, app] = await boot(legacyPage, appPage, lang)
-        await both([legacy, app], openDialog)
+        await both([legacy, app], openPop)
         await expectSameState(legacy, app, 'long name')
         // Inline sizes written by fit(), which the DOM snapshot leaves out.
         const sizes = (page: Page) =>
-          page.locator('#feedbackPlayerEditor [data-player-summary]').evaluate((summary) =>
-            [summary.querySelector('[data-player-suffix] strong'), summary.querySelector('[data-player-name] span')].map((el) => (el as HTMLElement | null)?.style.fontSize ?? null),
-          )
+          editor(page)
+            .locator('[data-player-summary]')
+            .evaluate((summary) =>
+              [summary.querySelector('[data-player-suffix] strong'), summary.querySelector('[data-player-name] span')].map((el) => (el as HTMLElement | null)?.style.fontSize ?? null),
+            )
         const fitted = await sizes(legacy.page)
-        // The 40-character name is shrunk (to the 10 px floor here); the handle fits as it is.
-        expect(fitted[1]).not.toBe('')
         await expect.poll(() => sizes(app.page)).toEqual(fitted)
       })
     })
@@ -397,7 +453,7 @@ function flows(lang: Lang): void {
         const [legacy, app] = await boot(legacyPage, appPage, lang)
         const sides = [legacy, app]
         await both(sides, async (s) => {
-          await openDialog(s)
+          await openPop(s)
           await expect(editor(s.page).locator('[data-player-summary]')).toHaveAttribute('data-auth', 'temporary')
         })
         await expectSameState(legacy, app, 'TEMP auth')
@@ -419,10 +475,16 @@ function flows(lang: Lang): void {
       test('TEMP profile needs re-verification', async ({ legacyPage, appPage }) => {
         const [legacy, app] = await boot(legacyPage, appPage, lang)
         await both([legacy, app], async (s) => {
-          await openDialog(s)
+          await openPop(s)
           await expect(editor(s.page).locator('[data-player-summary]')).toHaveAttribute('data-auth', 'reauth')
         })
         await expectSameState(legacy, app, 'reauth')
+        // The dialog cannot send as a lapsed TEMP player.
+        await both([legacy, app], async (s) => {
+          await closePop(s)
+          await openDialog(s)
+        })
+        await expectSameState(legacy, app, 'dialog with a lapsed TEMP player')
       })
     })
 
@@ -432,7 +494,7 @@ function flows(lang: Lang): void {
         script.auth = { state: 'down', emergency: false, outageSince: NOW - 3_600_000 }
         const [legacy, app] = await boot(legacyPage, appPage, lang)
         await both([legacy, app], async (s) => {
-          await openDialog(s)
+          await openPop(s)
           await expect(editor(s.page).locator('[data-player-handle]')).toBeDisabled()
         })
         await expectSameState(legacy, app, 'outage')
@@ -446,16 +508,9 @@ forEachViewport(test, () => {
 
   test.describe('language change in another window', () => {
     test.use({ seed: {} })
-    test('the open dialog follows ko → en → ko', async ({ legacyPage, appPage, legacyContext, appContext }) => {
+    test('the open popover, then the open dialog, follow the language', async ({ legacyPage, appPage, legacyContext, appContext }) => {
       const [legacy, app] = await boot(legacyPage, appPage, 'ko')
-      script.lookup = () => ({ status: 404, json: { error: '플레이어를 찾을 수 없습니다.' } })
-      await both([legacy, app], async (s) => {
-        await openDialog(s)
-        await lookUp(s, '1234567')
-        await expect(s.page.locator('#feedbackLookupStatus')).toHaveAttribute('data-error', '')
-      })
-      await expectSameState(legacy, app, 'ko')
-      for (const lang of ['en', 'ko'] as const) {
+      const setLanguage = async (lang: Lang) => {
         // A write from another window of the same origin reaches both as a storage event.
         for (const context of [legacyContext, appContext]) {
           const other = await context.newPage()
@@ -464,12 +519,56 @@ forEachViewport(test, () => {
           await other.close()
         }
         await both([legacy, app], (s) => expect(s.page.locator('#feedbackTitle')).toHaveText(T[lang].feedbackTitle))
-        await expectSameState(legacy, app, `switched to ${lang}`)
       }
+      script.lookup = () => ({ status: 404, json: { error: '플레이어를 찾을 수 없습니다.' } })
+      await both([legacy, app], async (s) => {
+        await openPop(s)
+        await lookUp(s, '1234567')
+        await expect(editor(s.page).locator('[data-player-status]')).toHaveAttribute('data-error', '')
+      })
+      await expectSameState(legacy, app, 'popover, ko')
+      for (const lang of ['en', 'ko'] as const) {
+        await setLanguage(lang)
+        await expectSameState(legacy, app, `popover, switched to ${lang}`)
+      }
+      await both([legacy, app], async (s) => {
+        await closePop(s)
+        await openDialog(s)
+      })
+      await setLanguage('en')
+      await expectSameState(legacy, app, 'dialog, switched to en')
     })
   })
 
-  test.describe('closing', () => {
+  test.describe('closing the popover', () => {
+    test.use({ seed: identity(HANDLE, PLAYER) })
+    test('Esc (focus back on the chip), a click outside, and the chip toggle', async ({ legacyPage, appPage }) => {
+      const [legacy, app] = await boot(legacyPage, appPage, 'ko')
+      const sides = [legacy, app]
+      const focused = (s: Side) => s.page.evaluate(() => document.activeElement?.id ?? '')
+      await both(sides, async (s) => {
+        await openPop(s)
+        await closePop(s)
+        expect(await focused(s), `${s.label}: focus after Esc`).toBe('btnGlobalPlayer')
+      })
+      await expectSameState(legacy, app, 'closed with Esc')
+      await both(sides, async (s) => {
+        await openPop(s)
+        await s.page.mouse.click(2, 300)
+        await expect(s.page.locator(POP)).toBeHidden()
+      })
+      await expectSameState(legacy, app, 'closed by a click outside')
+      await both(sides, async (s) => {
+        await openPop(s)
+        await s.page.locator(CHIP).click()
+        await expect(s.page.locator(POP)).toBeHidden()
+        await expect(s.page.locator(CHIP)).toHaveAttribute('aria-expanded', 'false')
+      })
+      await expectSameState(legacy, app, 'closed with the chip')
+    })
+  })
+
+  test.describe('closing the dialog', () => {
     test.use({ seed: identity(HANDLE, PLAYER) })
     test('Esc, backdrop and close buttons; focus returns to the trigger; no closing while sending', async ({ legacyPage, appPage }) => {
       const [legacy, app] = await boot(legacyPage, appPage, 'ko')

@@ -1425,8 +1425,8 @@ function renderTraitPresetSelectOptions(select, store, selected, updatedIds){
   syncTraitPresetCustomSelect(select);
 }
 function traitPresetPlayerReady(showNotice=false){
-  const ready=!!window.NexusPlayer?.localProfileUsable()&&!traitPresetPlayerEditor?.editing;
-  if(!ready&&showNotice){notifyStorageAction('플레이어 핸들을 먼저 등록해 주세요.','warn');$('traitPresetPlayerHandle')?.focus();}
+  const ready=!!window.NexusPlayer?.localProfileUsable();
+  if(!ready&&showNotice)notifyStorageAction('상단 플레이어 인증을 먼저 완료해 주세요.','warn');
   return ready;
 }
 function refreshTraitPresetControls(selectedId){
@@ -2032,9 +2032,7 @@ function renderTraitPresetUpdateStatus(store=loadTraitPresetStore(),status=loadT
     const profile=window.NexusPlayer?.playerProfile(),auth=window.NexusPlayer?.authStatus(),temporary=profile?.handle===window.NexusPlayer?.TEMP_HANDLE;
     const welcome=['normal','empty','unloaded'].includes(displayType)&&profile&&!temporary?profile:null;
     let glyph=welcome?'player':displayType,title=welcome?`${welcome.player}님, 환영합니다.`:statusCopy[0],detail=welcome&&displayType!=='normal'?statusCopy[0]:statusCopy[1],viewType=displayType;
-    const restriction=window.NexusPlayer?.restrictionFor(profile);
-    if(restriction){viewType='auth-reauth';glyph='error';title=`${profile.player}님, 이용이 제한되었습니다.`;detail=window.NexusPlayer.restrictionMessage(restriction);}
-    else if(temporary){
+    if(temporary){
       if(window.NexusPlayer.localProfileUsable(profile)){viewType='auth-temp';glyph='migration';title='임시 인증 상태입니다.';detail='Blizzard API 장애로 임시 인증을 사용 중입니다. 서비스 복구 후 실제 핸들을 등록해 주세요.';}
       else{viewType='auth-reauth';glyph='error';title='플레이어 재인증이 필요합니다.';detail=auth?.state==='up'?'API가 복구되었습니다. 재인증을 통해 실제 핸들을 등록해 주세요.':'비상 인증 상태를 확인하거나 실제 핸들을 등록해 주세요.';}
     }else if(auth?.state==='down'){viewType='auth-down';glyph='migration';title='플레이어 인증 서버 장애';detail=auth.emergency?'Blizzard API 장애 중입니다. 제작자에게 비상 인증키를 받아 입력해 주세요.':'Blizzard API 장애 중입니다. 제작자의 안내를 확인해 주세요.';}
@@ -2285,13 +2283,11 @@ function resetToFirstVisitState(){
     refreshTraitPresetControls('');
     clearTraitPresetUpdatedStatus('latest');
     resetTraitPresetNameInput();
-    renderTraitPresetPlayer();
     openTraitPresetManagerIfUnloaded();
     notifyStorageAction('프리셋 초기화 완료','ok');
     return true;
   }catch(e){
     restoreTraitPresetMutationSnapshot(snapshot,'[full reset rollback failed]');
-    renderTraitPresetPlayer();
     rememberAppIssue('error','[full reset failed]',e);
     notifyStorageAction(e?.message || '프리셋 초기화 실패','err');
     return false;
@@ -2302,11 +2298,8 @@ function requestTraitPresetFullReset(trigger){
   return requestConfirmAction('resetAllTraitPresetState','한 번 더 누르면 프리셋 초기화',resetToFirstVisitState,trigger || $('traitPresetResetAllBtn'));
 }
 /* ── 09 · UI 이벤트 ── */
-let traitPresetPlayerEditor;
-function renderTraitPresetPlayer(){traitPresetPlayerEditor?.refresh();}
 function bindTraitPresetPlayer(){
-  traitPresetPlayerEditor=window.NexusPlayer.bindProfileEditor($('traitPresetPlayerSummary').closest('[data-player-editor-root]'),()=>{if(traitPresetPlayerEditor)refreshTraitPresetControls();});
-  window.addEventListener('nexus-player-change',()=>{traitPresetPlayerEditor.sync();traitPresetBackupPanelPlan?.playerEditor?.sync();syncTraitPresetBackupRun();});
+  window.addEventListener('nexus-player-change',()=>{refreshTraitPresetControls();syncTraitPresetBackupRun();});
 }
 function toggleTraitPresetManager(){
   const overlay=$('traitPresetManagerOverlay');
@@ -2317,7 +2310,6 @@ function toggleTraitPresetManager(){
 function openTraitPresetManager(){
   const overlay=$('traitPresetManagerOverlay');
   if(window.NEXUS_WINDOW_MODE!=='main' || !overlay || DPS_ROOT.hidden || !overlay.hidden) return;
-  renderTraitPresetPlayer();
   refreshTraitPresetControls();
   overlay.hidden=false;
   document.getElementById('btnGlobalPreset')?.setAttribute('aria-expanded','true');
@@ -2334,7 +2326,6 @@ function closeTraitPresetManager(restoreFocus=false){
   if($('traitPresetBackupPanel')?.classList.contains('is-open')) closeTraitPresetBackupPanel();
   const overlay=$('traitPresetManagerOverlay');
   if(overlay) overlay.hidden=true;
-  traitPresetPlayerEditor?.refresh();
   if(pendingConfirmAction?.trigger?.closest('#traitPresetManagerOverlay')||pendingConfirmAction?.key.startsWith('restoreTraitPreset:')||pendingConfirmAction?.key.startsWith('deleteTraitPreset:')||pendingConfirmAction?.key==='resetAllTraitPresetState') clearConfirmAction();
   closeTraitPresetCustomSelects();
   const trigger=document.getElementById('btnGlobalPreset');

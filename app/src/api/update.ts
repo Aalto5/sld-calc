@@ -1,24 +1,33 @@
 /**
- * Deploy update check. Legacy (index.html:93-140) polled its own page and scraped
- * `window.APP_VERSION`; the new app polls its version.json (written by scripts/build.mjs) and
- * compares `buildId` with BUILD_ID. When they differ the tab reloads once per buildId: the
- * sessionStorage guard uses the legacy key format `nexus-auto-refresh:<id>`, and the reload goes
- * to the current URL plus `fresh=<buildId>`, which misses any cached HTML. At boot the param is
- * removed again.
+ * Deploy update check. Legacy (index.html nexusCheckIndexUpdate) polls its own page and scrapes
+ * `window.APP_VERSION` and `window.APP_BUILD`; the new app polls its version.json (written by
+ * scripts/build.mjs) and compares `buildId` with BUILD_ID.
+ *
+ * What a different build does (legacy V5):
+ * - found by the first check, 1.2 s after start: the tab reloads once per buildId. The
+ *   sessionStorage guard uses the legacy key format `nexus-auto-refresh:<id>`, and the reload
+ *   goes to the current URL plus `fresh=<buildId>`, which misses any cached HTML. At boot the
+ *   param is removed again;
+ * - found later, while the page is in use: a notice (새 버전 <version>) with a 새로고침 button
+ *   that does that reload, once per build, so work in progress is not interrupted.
  *
  * Polling (legacy timing): first check 1.2 s after start, every 180 s from start (also in
  * background tabs, as legacy's setInterval), and on window focus and when the page becomes
- * visible. A check already running is shared. Off in the Android build and for file: pages.
- * In dev there is no version.json, so every check finds nothing and nothing happens.
+ * visible. A call while a check runs does nothing. Off in the Android build and for file:
+ * pages. In dev there is no version.json, so every check finds nothing and nothing happens.
  *
  * A lazy chunk that fails to load (Vite's `vite:preloadError`, typically the old build's files
- * gone after a deploy) triggers an immediate check with the same reload-once rule. The event
- * is not cancelled: when no newer build is found the import fails as it would without us.
+ * gone after a deploy) triggers an immediate check that reloads like the first one: the page
+ * cannot go on as it is. The event is not cancelled: when no newer build is found the import
+ * fails as it would without us.
  */
 import { QueryObserver, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { z } from 'zod'
 import { ANDROID_APP, appUrl, BUILD_ID } from '~/config'
+import { getMessages } from '~/i18n/messages'
+import { shellMessages } from '~/shell/messages'
+import { showToast } from '~/ui/toast'
 import { apiKeys } from './keys'
 
 export const UPDATE_CHECK = {
@@ -26,6 +35,8 @@ export const UPDATE_CHECK = {
   delayMs: 1_200,
   /** Poll interval (legacy setInterval 180000). */
   intervalMs: 180_000,
+  /** How long the update notice stays (legacy 86400000). */
+  noticeMs: 86_400_000,
 } as const
 
 /** sessionStorage key prefix of the reload-once guard (legacy index.html:121). */
@@ -130,6 +141,14 @@ export function cleanUpdateParams(): void {
   }
 }
 
+/** The current URL plus `fresh=<buildId>`, without the legacy check param. */
+function freshUrl(buildId: string): string {
+  const next = new URL(window.location.href)
+  next.searchParams.set('fresh', buildId)
+  next.searchParams.delete('__nexus_check')
+  return next.href
+}
+
 /**
  * Reloads to the current URL with `fresh=<buildId>`, once per tab and buildId. Returns false
  * when this tab already reloaded for that build. Without sessionStorage (legacy reloaded anyway)
@@ -143,16 +162,35 @@ export function reloadOnce(buildId: string): boolean {
   } catch {
     if (bootFreshParam() === buildId) return false
   }
-  const next = new URL(window.location.href)
-  next.searchParams.set('fresh', buildId)
-  next.searchParams.delete('__nexus_check')
-  window.location.replace(next.href)
+  window.location.replace(freshUrl(buildId))
   return true
 }
 
-/** Reloads (once) when `deployed` is another build. Returns true when it reloads. */
-export function applyDeployedVersion(deployed: DeployedVersion | null | undefined): boolean {
+/** Build of the notice already shown in this tab (legacy nexusUpdateNotice). */
+let noticeBuild = ''
+
+/** The update notice for `deployed`, once per build; its button reloads (without the guard, as legacy). */
+function notifyUpdate(deployed: DeployedVersion): void {
+  if (noticeBuild === deployed.buildId) return
+  noticeBuild = deployed.buildId
+  const t = getMessages(shellMessages)
+  const url = freshUrl(deployed.buildId)
+  showToast(t('updateMessage'), 'ok', UPDATE_CHECK.noticeMs, t('updateTitle', { version: deployed.version || deployed.buildId }), {
+    label: t('updateAction'),
+    run: () => window.location.replace(url),
+  })
+}
+
+/**
+ * Acts on a version.json answer: another build reloads the tab (once) when found at `startup`,
+ * else shows the update notice. Returns true when it reloads.
+ */
+export function applyDeployedVersion(deployed: DeployedVersion | null | undefined, { startup = true }: { startup?: boolean } = {}): boolean {
   if (!deployed || deployed.buildId === BUILD_ID) return false
+  if (!startup) {
+    notifyUpdate(deployed)
+    return false
+  }
   return reloadOnce(deployed.buildId)
 }
 
@@ -163,32 +201,43 @@ export function applyDeployedVersion(deployed: DeployedVersion | null | undefine
 export function startUpdateCheck(client: QueryClient): () => void {
   cleanUpdateParams()
   if (!updateCheckEnabled()) return () => {}
-  // Never fetches by itself (enabled: false); every answer, whoever fetched it, comes through it.
+  // Never fetches by itself (enabled: false); it runs the checks and keeps their answers in the cache.
   const observer = new QueryObserver(client, { ...versionQueryOptions(), enabled: false })
-  const unsubscribe = observer.subscribe((result) => {
-    applyDeployedVersion(result.data)
-  })
-  // Joins a check in flight instead of restarting it (legacy nexusUpdateCheckPending).
-  const check = () => {
-    void observer.refetch({ cancelRefetch: false })
+  let pending = false
+  let stopped = false
+  // A call while a check runs does nothing (legacy nexusUpdateCheckPending): the check that
+  // started decides between reload and notice.
+  const check = (startup: boolean) => {
+    if (pending) return
+    pending = true
+    void observer
+      .refetch({ cancelRefetch: false })
+      .then((result) => {
+        if (!stopped) applyDeployedVersion(result.data, { startup })
+      })
+      .finally(() => {
+        pending = false
+      })
   }
+  const inUse = () => check(false)
   const onVisibility = () => {
-    if (!document.hidden) check()
+    if (!document.hidden) inUse()
   }
+  const onPreloadError = () => check(true)
   // Plain timers, as legacy: the interval counts from start (not from the first check) and
   // keeps running in background tabs.
-  const first = setTimeout(check, UPDATE_CHECK.delayMs)
-  const poll = setInterval(check, UPDATE_CHECK.intervalMs)
-  window.addEventListener('focus', check)
+  const first = setTimeout(() => check(true), UPDATE_CHECK.delayMs)
+  const poll = setInterval(inUse, UPDATE_CHECK.intervalMs)
+  window.addEventListener('focus', inUse)
   document.addEventListener('visibilitychange', onVisibility)
-  window.addEventListener('vite:preloadError', check)
+  window.addEventListener('vite:preloadError', onPreloadError)
   return () => {
+    stopped = true
     clearTimeout(first)
     clearInterval(poll)
-    unsubscribe()
-    window.removeEventListener('focus', check)
+    window.removeEventListener('focus', inUse)
     document.removeEventListener('visibilitychange', onVisibility)
-    window.removeEventListener('vite:preloadError', check)
+    window.removeEventListener('vite:preloadError', onPreloadError)
   }
 }
 

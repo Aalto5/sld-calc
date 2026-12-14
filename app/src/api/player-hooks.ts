@@ -1,7 +1,7 @@
 /**
  * React hooks over player.ts. The shell starts the sync once (usePlayerSync or
- * startPlayerSync); the feedback dialog and its player editor read the status and run the
- * handle lookup through these.
+ * startPlayerSync); the header's player chip and its editor run the handle lookup through
+ * these, and the feedback dialog reads the status.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-store'
@@ -37,11 +37,13 @@ export interface PlayerStatus {
   /** Legacy profileUsable(): server-confirmed and not restricted; required to send feedback. */
   readonly usable: boolean
   readonly restriction: Restriction | null
+  /** A block on this connection's IP (legacy ipRestriction()). */
+  readonly ipBlock: Restriction | null
   /** Latest /auth-status answer (null: none yet, or the last check failed). */
   readonly auth: AuthStatus | null
   readonly inputMode: PlayerInputMode
-  /** Legacy summary `data-auth`: restricted | temporary | reauth | normal. */
-  readonly authLabel: 'restricted' | 'temporary' | 'reauth' | 'normal'
+  /** Legacy summary `data-auth`: temporary | reauth | normal. */
+  readonly authLabel: 'temporary' | 'reauth' | 'normal'
   /** Changes wherever legacy dispatched `nexus-player-change` (an effect dependency for "player changed"). */
   readonly revision: number
 }
@@ -58,9 +60,10 @@ export function derivePlayerStatus(state: PlayerState, now = Date.now()): Player
     localUsable,
     usable: profileUsable(profile, state, now),
     restriction,
+    ipBlock: state.ipBlock,
     auth: auth.status,
     inputMode: playerInputMode(auth.status),
-    authLabel: restriction ? 'restricted' : temporary ? (localUsable ? 'temporary' : 'reauth') : 'normal',
+    authLabel: temporary ? (localUsable ? 'temporary' : 'reauth') : 'normal',
     revision: state.revision,
   }
 }

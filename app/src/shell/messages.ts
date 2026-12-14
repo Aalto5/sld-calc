@@ -63,6 +63,12 @@ export const shellMessages = defineMessages({
   toastErr: { ko: '작업 실패', en: 'Failed' },
   toastInfo: { ko: '안내', en: 'Notice' },
   toastClose: { ko: '알림 닫기', en: 'Close Notification' },
+  // Default label of a toast's action button (index.html showToast).
+  toastAction: { ko: '확인', en: 'Confirm' },
+  // The update notice (index.html nexusCheckIndexUpdate): a new build found while in use.
+  updateTitle: { ko: '새 버전 {version}', en: 'New Version {version}' },
+  updateMessage: { ko: '새로고침하면 바로 적용되며, 다음에 열 때도 자동 적용됩니다.', en: 'Refresh to apply it now. It also applies automatically the next time you open the site.' },
+  updateAction: { ko: '새로고침', en: 'Refresh' },
 
   /* builder host (#buildDirectPane) */
   builderPane: { ko: '개복디 빌더', en: 'Gaebokdi Builder' },
@@ -84,4 +90,5 @@ export const SHELL_MESSAGE_SAMPLES: Readonly<Partial<Record<ShellMessageKey, Rea
   presetWithStatus: { title: 'Applied' },
   bootRunError: { code: 'E1003' },
   bootConnectionError: { code: 'S1001' },
+  updateTitle: { version: 'GH-V7' },
 }

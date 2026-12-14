@@ -2176,6 +2176,14 @@
         try {
             if (localStorage.getItem(MAIN_VIEW_STORAGE_KEY) === 'builder') restoredView = 'builder';
         } catch { /* 저장소를 사용할 수 없으면 유닛도감 기본 화면 */ }
+        // 설치형 앱 아이콘 바로가기(?view=)로 연 화면을 우선하고, 새로고침 때 다시 적용되지 않게 주소에서 지운다.
+        const startParams = new URLSearchParams(location.search), requestedView = startParams.get('view');
+        if (['unitboard', 'checklist', 'builder'].includes(requestedView)) {
+            restoredView = requestedView;
+            startParams.delete('view');
+            const rest = startParams.toString();
+            try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch { /* 주소 정리 실패 시 화면 전환만 유지 */ }
+        }
         switchLayout(restoredView);
     }
 

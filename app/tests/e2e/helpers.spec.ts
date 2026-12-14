@@ -224,11 +224,14 @@ test.describe('dom', () => {
   test('the live legacy header and re-renders of its markup snapshot the same', async ({ legacyPage, page }) => {
     await gotoLegacy(legacyPage)
     const live = await snapshotRegion(legacyPage, '#globalHeader')
-    const { html, htmlAttrs } = await legacyPage.evaluate(() => ({
+    const { html, htmlAttrs, playerStyle } = await legacyPage.evaluate(() => ({
       html: document.getElementById('globalHeader')!.outerHTML,
       htmlAttrs: [...document.documentElement.attributes].map((a) => [a.name, a.value] as [string, string]),
+      // The player chip's rules, which common/player.js injects at runtime.
+      playerStyle: document.getElementById('nexusGateStyle')?.outerHTML ?? '',
     }))
-    const head = LEGACY_STYLES.map((file) => `<link rel="stylesheet" href="/site/${file}">`).join('')
+    expect(playerStyle).not.toBe('')
+    const head = LEGACY_STYLES.map((file) => `<link rel="stylesheet" href="/site/${file}">`).join('') + playerStyle
     await openFake(page, '/site/__dom-live.html', pageHtml(reformat(html), head))
     await page.evaluate((attrs) => {
       for (const [name, value] of attrs) document.documentElement.setAttribute(name, value)

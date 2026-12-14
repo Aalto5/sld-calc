@@ -34,4 +34,15 @@ describe('resolveBootRedirect', () => {
     expect(resolve('/site/next/checklist', 'builder')).toBeNull()
     expect(resolve('/site/next/', 'unitboard')).toBeNull()
   })
+
+  it('opens the view of ?view= (install shortcuts) and drops the parameter, before the last main view', () => {
+    expect(resolve('/site/next/?view=checklist')).toEqual({ kind: 'app', path: '/site/next/checklist' })
+    expect(resolve('/site/next/?view=builder&lang=en#x')).toEqual({ kind: 'app', path: '/site/next/builder?lang=en#x' })
+    expect(resolve('/site/next/?view=unitboard', 'builder')).toEqual({ kind: 'app', path: '/site/next/' })
+    expect(resolve('/site/next/builder?view=checklist')).toEqual({ kind: 'app', path: '/site/next/checklist' })
+    // Unknown values and other pages are left alone, as are legacy window modes.
+    expect(resolve('/site/next/?view=other')).toBeNull()
+    expect(resolve('/site/next/popout/materials?view=checklist')).toBeNull()
+    expect(resolve('/site/next/?view=checklist&dpsWindow=board')).toEqual({ kind: 'legacy', href: '/site/?view=checklist&dpsWindow=board' })
+  })
 })

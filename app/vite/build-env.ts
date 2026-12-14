@@ -3,7 +3,8 @@
  *
  *   NEXUS_APP_BASE     URL base of the new app            default /site/next/
  *   NEXUS_LEGACY_BASE  URL base of the legacy static site default /site/
- *   NEXUS_APP_VERSION  version label (header, feedback)   default V5
+ *   NEXUS_APP_VERSION  version label (header, feedback)   default: the legacy index.html's
+ *                      window.APP_VERSION (vite.config.ts, scripts/build.mjs), else V5
  *   NEXUS_BUILD_ID     unique id of this build            default dev
  *   NEXUS_ANDROID_APP  "true" for the Android wrapper     default false
  *

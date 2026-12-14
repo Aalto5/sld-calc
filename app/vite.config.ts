@@ -3,12 +3,13 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
-import { nexusLegacy } from './vite/nexus-legacy.ts'
+import { loadLegacyAppVersion, nexusLegacy } from './vite/nexus-legacy.ts'
 import { resolveBuildEnv } from './vite/build-env.ts'
 
 const appDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(appDir, '..')
-const env = resolveBuildEnv(process.env)
+// The version label follows the legacy site's (index.html window.APP_VERSION) unless set.
+const env = resolveBuildEnv({ NEXUS_APP_VERSION: loadLegacyAppVersion(repoRoot), ...process.env })
 
 export default defineConfig({
   base: env.appBase,

@@ -1,36 +1,33 @@
 /**
- * dialog#creatorInfoDialog (건의하기): the creator card and the feedback form with its player
- * editor, ported from index.html and common/feedback.js. The DOM is the legacy one, so
- * common/feedback.css and nexus/style.css style it unchanged.
+ * dialog#creatorInfoDialog (건의하기): the creator card and the feedback form, ported from
+ * index.html and common/feedback.js. The DOM is the legacy one, so common/feedback.css and
+ * nexus/style.css style it unchanged.
  *
- * Behaviour, as legacy:
+ * Behaviour, as legacy (V6):
  * - The header button opens it with openFeedbackDialog(trigger). Opening picks the category of
- *   the current view, redraws the player editor and shows the dialog modal. Subject and content
- *   are kept between openings and cleared only by a successful submission.
+ *   the current view and shows the dialog modal. Subject and content are kept between openings
+ *   and cleared only by a successful submission.
+ * - The form has no player editor: the player is the one verified with the header's chip
+ *   (~/features/player), sent from the hidden `player` field.
  * - Esc, a click on the backdrop and the close buttons close it, except while a submission is
- *   in flight. Closing redraws the editor, which cancels a lookup in flight. Focus returns to
- *   the element focused before opening (native <dialog>; the stored trigger as a fallback).
- * - Submit is enabled for a usable (server-confirmed, unrestricted) profile, a closed editor, a
- *   category and a non-blank subject and content. While sending, every form control is
- *   disabled; the result is a toast, and success closes the dialog.
- * - A player change (playerStore.revision, legacy nexus-player-change) syncs the editor.
+ *   in flight. Focus returns to the element focused before opening (native <dialog>; the
+ *   stored trigger as a fallback).
+ * - Submit is enabled for a usable (server-confirmed, unrestricted) profile, a category and a
+ *   non-blank subject and content. A restricted profile or IP disables the fields. While
+ *   sending, every form control is disabled; the result is a toast, and success closes the
+ *   dialog.
  */
-import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type MouseEvent, type SyntheticEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type SyntheticEvent } from 'react'
 import { canSubmitFeedback, defaultFeedbackCategory, feedbackCounter, feedbackErrorText, useSubmitFeedback, type FeedbackCategory, type FeedbackView } from '~/api/feedback'
 import { apiMessages } from '~/api/messages'
-import { playerStore, refreshAuthStatus, TEMP_HANDLE, type SavedLookup } from '~/api/player'
-import { usePlayerEditor, useSavePlayerHandle } from '~/api/player-hooks'
+import { usePlayerStatus } from '~/api/player-hooks'
 import { appUrl } from '~/config'
-import { translateDataText } from '~/i18n/data-text'
 import { getMessages, useMessages } from '~/i18n/messages'
 import { useMainView } from '~/shell/use-main-view'
 import { Glyph } from '~/ui/icons'
 import { showToast } from '~/ui/toast'
 import { closeFeedbackDialog, feedbackDialogStore, openFeedbackDialog, useFeedbackDialogOpen } from './dialog-state'
 import { feedbackMessages } from './messages'
-import { PlayerEditor } from './PlayerEditor'
-import { PlayerEditorModel } from './player-editor'
 
 interface FormState {
   /** The view the dialog was opened from (legacy form.dataset.view); null before the first opening. */
@@ -41,16 +38,6 @@ interface FormState {
 }
 
 const INITIAL_FORM: FormState = { view: null, category: '', subject: '', content: '' }
-
-/** The toast after a successful lookup (player.js:184). */
-function toastVerified(result: SavedLookup): void {
-  const api = getMessages(apiMessages)
-  const nested = result.handleLookup as { handle?: unknown } | undefined
-  const temporary = result.handle === TEMP_HANDLE || nested?.handle === TEMP_HANDLE
-  // Legacy's DOM translator also translated the name inside the toast text.
-  const text = temporary ? api('emergencyVerified') : api('playerVerified', { player: translateDataText(result.player) })
-  showToast(text, 'ok', undefined, api('playerCheckTitle'))
-}
 
 /** Gives focus back after closing when nothing outside the dialog has it (the native return found no element). */
 function returnFocus(dialog: HTMLDialogElement): void {
@@ -64,48 +51,19 @@ export function FeedbackDialog() {
   const open = useFeedbackDialogOpen()
   const view = useMainView()
   const t = useMessages(feedbackMessages)
-  const client = useQueryClient()
-  const saveHandle = useSavePlayerHandle()
   const submit = useSubmitFeedback()
-  const status = usePlayerEditor(open)
+  const status = usePlayerStatus()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const subjectRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLTextAreaElement>(null)
   const viewRef = useRef(view)
-  const saveRef = useRef(saveHandle.mutateAsync)
   const sendingRef = useRef(false)
   const [form, setForm] = useState<FormState>(INITIAL_FORM)
   const [sending, setSending] = useState(false)
-  const [model] = useState(
-    () =>
-      new PlayerEditorModel({
-        save: (value, signal) => saveRef.current({ value, signal }),
-        refreshAuth: () => void refreshAuthStatus(client),
-        verified: toastVerified,
-      }),
-  )
-  const editor = useSyncExternalStore(model.subscribe, model.getSnapshot)
 
   useLayoutEffect(() => {
     viewRef.current = view
-    saveRef.current = saveHandle.mutateAsync
   })
-
-  // Bind the editor (legacy refresh at load) and sync it on every player change, except while
-  // a submission runs: that one syncs when it ends.
-  useEffect(() => {
-    model.bind()
-    let revision = playerStore.get().revision
-    const subscription = playerStore.subscribe((state) => {
-      if (state.revision === revision) return
-      revision = state.revision
-      if (!sendingRef.current) model.sync()
-    })
-    return () => {
-      subscription.unsubscribe()
-      model.dispose()
-    }
-  }, [model])
 
   // The open state drives the native dialog (legacy openFeedback; the store's close request
   // is a close button click, ignored while sending).
@@ -115,18 +73,16 @@ export function FeedbackDialog() {
     if (open && !dialog.open) {
       const current = viewRef.current
       setForm((prev) => ({ ...prev, view: current, category: defaultFeedbackCategory(current) }))
-      model.refresh()
       dialog.showModal()
     } else if (!open && dialog.open) {
       if (sendingRef.current) openFeedbackDialog(feedbackDialogStore.get().trigger)
       else dialog.close()
     }
-  }, [open, model])
+  }, [open])
 
   const onClose = (event: SyntheticEvent<HTMLDialogElement>) => {
     const dialog = event.currentTarget
     if (feedbackDialogStore.get().open) closeFeedbackDialog()
-    model.refresh()
     if (viewRef.current === 'builder') document.getElementById('btnGlobalPreset')?.focus({ preventScroll: true })
     else returnFocus(dialog)
   }
@@ -142,8 +98,8 @@ export function FeedbackDialog() {
   }
 
   const input = { category: form.category, subject: form.subject, content: form.content, view: form.view ?? view }
-  const canSubmit = canSubmitFeedback(input, { usable: status.usable, editing: editor.editing, sending })
-  const fieldsDisabled = sending || !!status.restriction
+  const canSubmit = canSubmitFeedback(input, { usable: status.usable, sending })
+  const fieldsDisabled = sending || !!status.restriction || !!status.ipBlock
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -163,7 +119,6 @@ export function FeedbackDialog() {
     } finally {
       sendingRef.current = false
       setSending(false)
-      model.sync()
     }
   }
 
@@ -232,7 +187,7 @@ export function FeedbackDialog() {
           </div>
         </aside>
         <form className="gh-feedback-form" id="feedbackForm" data-view={form.view ?? undefined} data-sending={sending ? '1' : undefined} onSubmit={onSubmit}>
-          <PlayerEditor model={model} snapshot={editor} locked={sending} player={status.usable && status.profile ? status.profile.player : ''} />
+          <input type="hidden" name="player" value={status.usable && status.profile ? status.profile.player : ''} disabled={sending} />
           <fieldset disabled={sending}>
             <legend>{t('categoryLegend')}</legend>
             <div className="gh-feedback-categories">

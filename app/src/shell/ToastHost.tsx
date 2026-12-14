@@ -2,7 +2,7 @@
  * #toastRoot (index.html §16, script#commonToast): a manual popover holding up to 4 toasts.
  *
  * Toast markup: div.toast.{type}[data-toast-key] > svg.toast-icon + div.toast-copy[role=status]
- * (strong heading, span text) + button.toast-close.ui-x-button. `.show` is added one frame after
+ * (strong heading, span text, optional button.toast-action) + button.toast-close.ui-x-button. `.show` is added one frame after
  * a toast appears; a dismissed toast loses it, gets data-dismissed="1" and leaves 220 ms later.
  *
  * Layering (legacy syncToastLayer): content outside an open modal dialog is inert and drawn
@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { useMessages } from '~/i18n/messages'
 import { ToastIcon } from '~/ui/icons'
-import { dismissToast, markToastShown, toastStore, type ToastItem, type ToastType } from '~/ui/toast'
+import { dismissToast, markToastShown, toastStore, type ToastAction, type ToastItem, type ToastType } from '~/ui/toast'
 import { shellMessages, type ShellMessageKey } from './messages'
 
 const TITLE_KEYS: Readonly<Record<ToastType, ShellMessageKey>> = { ok: 'toastOk', warn: 'toastWarn', err: 'toastErr' }
@@ -40,6 +40,7 @@ function Toast({ item }: { item: ToastItem }) {
       <div className="toast-copy" role="status">
         <strong>{item.title ?? t(titleKey)}</strong>
         <span>{item.message}</span>
+        {item.action && <ToastActionButton action={item.action} fallback={t('toastAction')} />}
       </div>
       <button type="button" className="toast-close ui-x-button" aria-label={t('toastClose')} onClick={() => dismissToast(item.id)}>
         <svg className="ui-x-glyph" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -47,6 +48,24 @@ function Toast({ item }: { item: ToastItem }) {
         </svg>
       </button>
     </div>
+  )
+}
+
+/** button.toast-action: runs the action on its first click only (legacy `{ once: true }`). */
+function ToastActionButton({ action, fallback }: { action: ToastAction; fallback: string }) {
+  const used = useRef(false)
+  return (
+    <button
+      type="button"
+      className="toast-action"
+      onClick={() => {
+        if (used.current) return
+        used.current = true
+        action.run()
+      }}
+    >
+      {action.label || fallback}
+    </button>
   )
 }
 

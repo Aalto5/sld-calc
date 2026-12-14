@@ -82,10 +82,10 @@ html.nexus-builder-active {
 [data-player-editor-root] [data-player-editor] .player-input-group>button[data-player-lookup]{box-sizing:border-box;flex:none;inline-size:calc(64px * var(--app-font-scale,1));height:42px;min-height:42px;margin:0;padding:0 5px;border:0;border-left:1px solid #625339;border-radius:0 7px 7px 0;background:#30281c;color:#e4bc79;white-space:nowrap;}
 [data-player-editor-root] [data-player-summary] button[data-player-edit]{flex:0 0 40px;width:40px;min-width:0;margin:0;max-width:100%;white-space:pre-line;font-size:12px;line-height:1.05;min-height:42px;height:42px;padding:0 4px;border:0;border-left:1px solid #625339;border-radius:0 7px 7px 0;background:#30281c;color:#e5cfaa;}
 [data-player-editor-root] [data-player-summary][data-auth="temporary"]{background:#17130b;border-color:#806437;}
-[data-player-editor-root] [data-player-summary]:is([data-auth="reauth"],[data-auth="restricted"]){background:#180f0f;border-color:#804747;}
+[data-player-editor-root] [data-player-summary][data-auth="reauth"]{background:#180f0f;border-color:#804747;}
 [data-player-editor-root] [data-auth="temporary"] :is([data-player-name],[data-player-suffix]>strong,[data-player-edit]){color:#dfb65e;}
-[data-player-editor-root] :is([data-auth="reauth"],[data-auth="restricted"]) :is([data-player-name],[data-player-suffix]>strong,[data-player-edit]){color:#e6a0a0;}
-[data-player-editor-root] :is([data-auth="reauth"],[data-auth="restricted"]) button[data-player-edit]{background:#312020;border-color:#a45e5e;}
+[data-player-editor-root] [data-auth="reauth"] :is([data-player-name],[data-player-suffix]>strong,[data-player-edit]){color:#e6a0a0;}
+[data-player-editor-root] [data-auth="reauth"] button[data-player-edit]{background:#312020;border-color:#a45e5e;}
 @container (max-width:420px){
   [data-player-editor-root] :is([data-player-name],[data-player-suffix]){padding-inline:6px;}
   [data-player-editor-root] [data-player-suffix]>strong{font-size:11px;}
@@ -731,6 +731,7 @@ html.nexus-combined-standalone:not(:where(#buildDirectBody, #buildDirectBody *))
 #toastRoot .toast-icon{width:24px;height:24px;}
 #toastRoot .toast-copy{display:grid;gap:3px;min-width:0;text-align:left;}
 #toastRoot .toast-copy strong{font-weight:650;color:inherit;}
+#toastRoot .toast-action{justify-self:start;margin-top:6px;padding:5px 12px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer;}
 #toastRoot .toast-copy span{font-size:calc(12px * var(--app-font-scale,var(--fs-scale,1)));color:#c4cdd6;white-space:pre-line;}
 @media(max-width:600px){#toastRoot{width:calc(100% - 24px);bottom:calc(14px + env(safe-area-inset-bottom,0px));}}
 @media(prefers-reduced-motion:reduce){#toastRoot .toast{transition:none;transform:none;}}
