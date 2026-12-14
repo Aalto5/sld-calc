@@ -2353,8 +2353,29 @@ function handleTraitPresetChange(e){
     importTraitPresetFile(file).finally(()=>resetTraitPresetImportInput(e.target));
   }
 }
+/* The manager opens by itself while no preset is loaded. On wide layouts it sits beside the page
+   like a popover, so a click on the page behind it closes it and still reaches what was clicked;
+   otherwise the first click on e.g. the optimize button did nothing. Narrow layouts show it as a
+   centred dialog, and there a click outside only closes it. */
+const TRAIT_PRESET_DIALOG_MEDIA='(max-width:767px)';
+function forwardTraitPresetBackdropClick(e){
+  const below=document.elementFromPoint(e.clientX,e.clientY);
+  const control=below?.closest?.('button,a[href],input,select,textarea,label,summary,[role="button"],[role="switch"],[role="tab"],[data-action]');
+  if(!control || control.disabled || control.closest('#traitPresetManagerOverlay')) return;
+  if(control.matches('select,textarea,input:not([type="button"],[type="submit"],[type="reset"],[type="checkbox"],[type="radio"],[type="file"])')){
+    control.focus();
+    if(control.matches('select')) try{control.showPicker?.();}catch{}
+    return;
+  }
+  control.click();
+}
 function handleTraitPresetClick(e){
-  if(e.target.id==='traitPresetManagerOverlay' || e.target.closest('[data-trait-preset-manager-close]')){closeTraitPresetManager(true);return;}
+  if(e.target.id==='traitPresetManagerOverlay'){
+    const forward=!window.matchMedia?.(TRAIT_PRESET_DIALOG_MEDIA).matches;
+    if(closeTraitPresetManager(!forward) && forward) forwardTraitPresetBackdropClick(e);
+    return;
+  }
+  if(e.target.closest('[data-trait-preset-manager-close]')){closeTraitPresetManager(true);return;}
   if(e.target.closest('[data-trait-preset-error-copy]')){
     const issue=window.DPS_LAST_ISSUE;
     const text=`${currentWebDpsVersion()} | ${$('traitPresetBackupTitle')?.textContent} | ${traitPresetDisplayTime(issue?.time || Date.now())} | ${issue?.label || '프리셋 작업 실패'}`;

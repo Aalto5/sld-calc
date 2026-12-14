@@ -2748,6 +2748,7 @@ function optimizeSP(){
       traitV1RunResource(kind,guard);
     }
     if(guard.aborted) showToast('투자 범위를 줄여 다시 시도해 주세요.','warn',5000,'최적화 중단');
+    else if(!Object.keys({...before,...INV}).some(row=>(INV[row]||0)!==(before[row]||0))) showToast('남은 SP·EP·RP·혼과 종료 구간을 확인해 주세요.','warn',4200,'투자할 특성 없음');
     commitAppUpdate({recalculate:'now'});
     return !guard.aborted;
   }catch(error){
