@@ -51,6 +51,14 @@ describe('catalog parity with nexus/app.js', () => {
       ids([...legacyList].sort(nx.compareUnitByChecklistPriority)),
     )
     expect(ids([...catalog.unitList].sort(catalog.compareByGradeName))).toEqual(ids([...legacyList].sort(nx.compareUnitByGradeName)))
+    expect(ids([...catalog.unitList].sort(catalog.compareForUnitboard))).toEqual(ids([...legacyList].sort(nx.getUnitboardSort)))
+    for (const start of [0, 37, 90]) {
+      // Rotated inputs: the one-time tie quirk makes the result depend on input order, as in legacy.
+      const rotated = <T,>(list: T[]) => [...list.slice(start), ...list.slice(0, start)]
+      expect(ids(rotated([...catalog.unitList]).sort(catalog.compareForUnitboard))).toEqual(
+        ids(rotated([...legacyList]).sort(nx.getUnitboardSort)),
+      )
+    }
   })
 
   it('splits and parses recipe text like legacy, including malformed input', () => {

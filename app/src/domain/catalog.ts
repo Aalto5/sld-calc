@@ -110,6 +110,11 @@ export interface Catalog {
   /** Checklist order: grade desc, sorting order desc, name. */
   compareByChecklistPriority(a: Unit, b: Unit): number
   compareByGradeName(a: Unit, b: Unit): number
+  /**
+   * Unit board order: grade desc, sorting order desc, one-time first, cost desc, name (legacy
+   * getUnitboardSort; two one-time units compare as -1 both ways, kept for identical sorting).
+   */
+  compareForUnitboard(a: Unit, b: Unit): number
 }
 
 const RESERVE_NAME = /^(?:예비슬롯|에비슬롯)(?:_|$)/
@@ -283,6 +288,12 @@ export function createCatalog(rows: readonly UnitRow[] | undefined, config: User
     compareByChecklistPriority: (a, b) =>
       getGradeIndex(b.grade) - getGradeIndex(a.grade) || sortOrder(b) - sortOrder(a) || a.name.localeCompare(b.name),
     compareByGradeName: (a, b) => getGradeIndex(b.grade) - getGradeIndex(a.grade) || a.name.localeCompare(b.name),
+    compareForUnitboard: (a, b) =>
+      getGradeIndex(b.grade) - getGradeIndex(a.grade) ||
+      sortOrder(b) - sortOrder(a) ||
+      (catalog.isOneTime(a) ? -1 : catalog.isOneTime(b) ? 1 : 0) ||
+      (b.totalCostScore || 0) - (a.totalCostScore || 0) ||
+      a.name.localeCompare(b.name),
   }
   return catalog
 }

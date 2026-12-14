@@ -58,6 +58,13 @@
         } else if (window.NEXUS_WINDOW_MODE === 'combined') {
             document.documentElement.classList.add('nexus-combined-standalone');
         }
+        // ?nexusEmbed=builder: 새 앱이 같은 출처 iframe에 빌더만 띄운다. 빌더는 메인 창 규칙을 따르고 넥서스 엔진은 부팅하지 않는다.
+        // 독립창 파라미터가 함께 있으면 기존 독립창 모드가 우선한다.
+        if (window.NEXUS_WINDOW_MODE === 'main' && nexusWindowParams.get('nexusEmbed') === 'builder') {
+            window.NEXUS_EMBED_MODE = 'builder';
+            document.documentElement.classList.add('nexus-embed-builder');
+            document.documentElement.classList.remove('nexus-booting');
+        }
         window.NEXUS_STORAGE_KEYS = {
             saveData: "nexusSaveData",
             favorites: "nexusFavorites",
@@ -68,6 +75,8 @@
             url.searchParams.set('v', window.APP_VERSION);
             return url.href;
         };
+        // 호스트 연결 스크립트는 빌더 부팅과 별도로 먼저 불러와 부팅 오류도 호스트에 전달한다.
+        if (window.NEXUS_EMBED_MODE) document.head.appendChild(Object.assign(document.createElement('script'), { src: window.nexusAssetUrl('./common/embed-bridge.js'), charset: 'UTF-8', async: false }));
         // 부팅 리소스가 실패한 경우에만 동일 출처의 진입 문서를 확인한다.
         // 진입 문서 연결 실패만 S1001로 분류한다.
         window.nexusDiagnoseServiceFailure = function(fallbackCode, onResolved){
@@ -106,7 +115,7 @@
         };
         var nexusUpdateCheckPending = false;
         window.nexusCheckIndexUpdate = function(){
-            if(window.NEXUS_ANDROID_APP || nexusUpdateCheckPending || !window.fetch || !window.location || window.location.protocol === 'file:') return;
+            if(window.NEXUS_ANDROID_APP || window.NEXUS_EMBED_MODE || nexusUpdateCheckPending || !window.fetch || !window.location || window.location.protocol === 'file:') return;
             nexusUpdateCheckPending = true;
             var current = window.APP_VERSION;
             var url = new URL(window.location.href);
@@ -130,7 +139,8 @@
             }).catch(function(){}).finally(function(){ nexusUpdateCheckPending = false; });
         };
         window.nexusCleanUpdateParams();
-        if(!window.NEXUS_ANDROID_APP){
+        // 임베드 모드는 업데이트를 호스트(새 앱)가 관리하므로 자체 확인·자동 새로고침을 하지 않는다.
+        if(!window.NEXUS_ANDROID_APP && !window.NEXUS_EMBED_MODE){
             setTimeout(window.nexusCheckIndexUpdate, 1200);
             window.addEventListener('focus', window.nexusCheckIndexUpdate);
             document.addEventListener('visibilitychange', function(){
@@ -163,6 +173,7 @@
         :is(#nexusBootScreen,#dpsBootScreen) [hidden]{display:none!important;}
         :is(#nexusBootScreen,#dpsBootScreen)[data-error] .boot-desc{color:#d99b9b;}
         html:not(.nexus-booting) #nexusBootScreen,#buildDirectPane:not(.dps-booting) #dpsBootScreen{display:none;}
+        html.nexus-embed-builder :is(#globalHeader,#mainLayout){display:none!important;}
     </style>
         <!-- 06 · 공통 부팅 및 오류 처리 -->
         <script>
@@ -278,7 +289,7 @@
             window.nexusStartBoot=function(area,files,onComplete){
                 var state=states[area];state.loading=true;
                 var styles=waitForStyles(state.styles,state.styleCount).catch(function(error){report(state,'E1004',error,true);});
-                if(area==='builder' && window.NEXUS_WINDOW_MODE==='builder')styles=Promise.all([styles,waitForStyles(states.nexus.styles,states.nexus.styleCount).catch(function(error){report(state,'E1004',error,true);})]);
+                if(area==='builder' && (window.NEXUS_WINDOW_MODE==='builder' || window.NEXUS_EMBED_MODE))styles=Promise.all([styles,waitForStyles(states.nexus.styles,states.nexus.styleCount).catch(function(error){report(state,'E1004',error,true);})]);
                 var scripts=area==='builder'?styles.then(function(){if(!state.error)return loadScripts(state,files);}):loadScripts(state,files);
                 Promise.all([styles,scripts]).then(function(){
                     function finish(){
@@ -301,7 +312,7 @@
                 if(!event.error)return;
                 var builder=/(?:^|\/)build\/[^/]+\.js(?:\?|$)/.test(event.filename||'');
                 var state=builder?states.builder:states.nexus;
-                if(!builder && window.NEXUS_WINDOW_MODE==='builder')return;
+                if(!builder && (window.NEXUS_WINDOW_MODE==='builder' || window.NEXUS_EMBED_MODE))return;
                 if(!state.ready && !state.failed)report(state,'E1001',event.error,false);
             },true);
         })();
@@ -1935,6 +1946,7 @@ function showToast(message, type='ok', durationMs, title){
         var initialized=false;
         var standalone=window.NEXUS_WINDOW_MODE==='builder';
         var combined=window.NEXUS_WINDOW_MODE==='combined';
+        var embed=window.NEXUS_EMBED_MODE==='builder';
 
         function ensureBuilder(){
             if(initialized)return;
@@ -1952,7 +1964,7 @@ function showToast(message, type='ok', durationMs, title){
                 link.href=window.nexusAssetUrl(src);
                 document.head.appendChild(link);
             });
-            window.nexusStartBoot('builder',['common/player.js','common/feedback.js','common/record-report.js',...(standalone?['common/admin.js']:[]),'build/data.js','build/calc.js','build/app.js','build/unit.js','build/preset_io.js','build/preset.js','build/responsive.js','build/hall.js'],function(){
+            window.nexusStartBoot('builder',['common/player.js','common/feedback.js','common/record-report.js',...(standalone||embed?['common/admin.js']:[]),'build/data.js','build/calc.js','build/app.js','build/unit.js','build/preset_io.js','build/preset.js','build/responsive.js','build/hall.js'],function(){
                 if(typeof window.dpsStartApp==='function')window.dpsStartApp();
                 else window.dpsShowBootError('E1003',new Error('app start function missing'));
             });
@@ -1970,7 +1982,8 @@ function showToast(message, type='ok', durationMs, title){
                 if(entering && window.__dpsAppReady) window.DpsPreset?.openIfUnloaded();
             }
         };
-        if(standalone || combined){
+        // 임베드 모드도 빌더 탭으로 전환한 메인 창처럼 곧바로 빌더를 실행한다.
+        if(standalone || combined || embed){
             var startBuilderWindow=function(){
                 if(standalone)document.title='개복디 빌더 · 독립창';
                 window.NEXUS_ACTIVATE_BUILDER(true);
@@ -1982,7 +1995,7 @@ function showToast(message, type='ok', durationMs, title){
     </script>
 
         <script>
-        if(window.NEXUS_WINDOW_MODE!=='builder')window.nexusStartBoot('nexus',['common/player.js','common/feedback.js','common/record-report.js','common/admin.js','nexus/data.js','nexus/checklist.js','nexus/responsive.js','nexus/app.js']);
+        if(window.NEXUS_WINDOW_MODE!=='builder' && !window.NEXUS_EMBED_MODE)window.nexusStartBoot('nexus',['common/player.js','common/feedback.js','common/record-report.js','common/admin.js','nexus/data.js','nexus/checklist.js','nexus/responsive.js','nexus/app.js']);
     </script>
     </body>
 </html>

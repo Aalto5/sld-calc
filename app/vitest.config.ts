@@ -25,5 +25,8 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}'],
     environment: 'node',
     restoreMocks: true,
+    // The differential tests boot the legacy code in VMs many times; under CPU load from
+    // parallel runs they can pass Vitest's 5 s default without being stuck.
+    testTimeout: 30_000,
   },
 })

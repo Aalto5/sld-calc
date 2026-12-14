@@ -5,12 +5,14 @@
  * ./engine.ts, a port of the pure part of common/i18n.js; in Korean it returns the text as is.
  */
 import { useSelector } from '@tanstack/react-store'
-import { createTranslator, type TextTranslator } from './engine'
+import { createTranslator, type DictionaryTranslator, type TextTranslator } from './engine'
 import { languageStore, type LanguageState } from './language'
 
 const identity: TextTranslator = (text) => text
 
-const translators = new WeakMap<object, TextTranslator>()
+// One translator (compiled patterns and result cache) per dictionary object, kept across
+// language switches.
+const translators = new WeakMap<object, DictionaryTranslator>()
 
 function translatorFor(state: LanguageState): TextTranslator {
   if (state.lang !== 'en' || !state.dictionary) return identity
@@ -30,4 +32,13 @@ export function useDataText(): TextTranslator {
 /** Same, for code outside React. */
 export function translateDataText(text: string): string {
   return translatorFor(languageStore.get())(text)
+}
+
+/**
+ * Data strings translated so far that came out unchanged or partly Korean, sorted: the
+ * legacy `nexusI18n.missing()` check for dictionary gaps (see common/i18n-en.js).
+ */
+export function missingDataText(): string[] {
+  const { dictionary } = languageStore.get()
+  return (dictionary && translators.get(dictionary)?.missing()) || []
 }

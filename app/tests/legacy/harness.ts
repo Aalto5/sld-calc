@@ -13,6 +13,12 @@
  *
  * `flush()` runs queued requestAnimationFrame callbacks (the legacy update pipeline:
  * requirements → clamp → render stubs → preset sync → save).
+ *
+ * Beyond direct calls, the document-level listeners of app.js are captured, so the real
+ * click switch can be driven: `legacy.click({ action: 'runPreset', presetIdx: '4' })`.
+ * With `timers: 'fake'`, setTimeout runs on a manual clock (`advanceTime`, `runNextTimer`),
+ * which drives the 300 ms complete lock, the 4 s group-complete confirm, the 2 s reset-all
+ * pending and the stepper hold-to-repeat deterministically.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -36,16 +42,91 @@ export interface LegacyNexus {
   eval(code: string): any
 }
 
+/** Internals of nexus/checklist.js (its factory closure), captured when app.js boots it. */
+export interface LegacyChecklist {
+  completeGroup(level: number): void
+  completeUnit(uid: string, amount?: number): void
+  resetGroupCompleted(level: number): void
+  getUnitCompletionState(uid: string, calc: any): any
+  applyCompletedUnit(uid: string, amount: number | undefined, calc: any): number
+  getGroupCompletionIds(level: number): string[]
+  getChecklistDepths(merged: Set<string>): Map<string, number>
+  [name: string]: any
+}
+
+/** A fake DOM element carrying `data-*` attributes, enough for the legacy event handlers. */
+export interface FakeActionElement {
+  dataset: Record<string, string>
+  closest(selector: string): FakeActionElement | null
+  querySelector(selector: string): null
+}
+
+export interface ClickOptions {
+  /** MouseEvent.detail: 0 for keyboard activation (the stepper only reacts to that), 1 for a mouse click. */
+  detail?: number
+  shiftKey?: boolean
+}
+
+/** Stub of the search box wiring (#unitSearchInput, #unitSearchSuggestions, #btnRunUnitSearch). */
+export interface LegacySearchUi {
+  readonly input: { value: string; attrs: Map<string, string> }
+  readonly list: { hidden: boolean; children: { id: string; textContent: string; attrs: Map<string, string> }[] }
+  /** Sets the input value and fires its `input` listeners (renders suggestions). */
+  type(value: string): void
+  /** Fires a keydown on the input (ArrowDown, ArrowUp, Enter, Escape). */
+  key(key: string): void
+  /** Clicks the 실행 button (runs processCommand on the input value). */
+  run(): void
+  /** Suggestion texts currently listed. */
+  options(): string[]
+}
+
 export interface LegacyRuntime {
   nx: LegacyNexus
+  /** checklist.js internals (getUnitCompletionState, applyCompletedUnit, getGroupCompletionIds, ...). */
+  checklist: LegacyChecklist
   /** Run queued animation frames until none remain (max 50 rounds). */
   flush(): void
+  /** Animation frames queued and not yet run (an update was requested). */
+  pendingFrames(): number
   /** The fake localStorage. */
   storage: Map<string, string>
   /** Toasts shown so far: [message, type]. */
   toasts: [string, string][]
   /** The VM context (window). */
   context: vm.Context
+  /** Fires the captured document listeners of `type` with `event`. */
+  dispatch(type: string, event: Record<string, unknown>): void
+  /** Clicks a fake element with these data-* attributes through the legacy click switch. */
+  click(dataset: Record<string, string>, options?: ClickOptions): void
+  /** Builds the fake element used by click() (for pointerdown and custom events). */
+  element(dataset: Record<string, string>): FakeActionElement
+  /** Fake timers only: moves the clock forward, running due timers in order (each followed by flush()). */
+  advanceTime(ms: number): void
+  /** Fake timers only: runs the earliest pending timer (then flush()); false when none is pending. */
+  runNextTimer(): boolean
+  /** Fake timers only: number of pending timers. */
+  pendingTimers(): number
+  /** window.nexusI18n when `language` was given. */
+  i18n: { lang: string; translate(value: string): string } | null
+  /** Search box stubs when `searchUi` was set. */
+  search: LegacySearchUi | null
+  /** Registers an element stub returned by getElementById(id) (e.g. to capture innerHTML). */
+  stubElement(id: string): Record<string, any>
+  /** Makes document.querySelectorAll(selector) return `elements` (e.g. the group action buttons). */
+  stubQueryAll(selector: string, elements: unknown[]): void
+}
+
+export interface LegacyOptions {
+  storage?: Record<string, string>
+  /** Sets the legacy `_currentViewMode` before the first update. */
+  view?: 'unitboard' | 'checklist'
+  /** 'real' (default) passes Node's timers through; 'fake' runs them on a manual clock. */
+  timers?: 'real' | 'fake'
+  /** Loads common/i18n.js (and the English dictionary for 'en') before the nexus scripts. */
+  language?: 'ko' | 'en'
+  /** Stubs the search box elements so setupSearchEngine wires its listeners. */
+  searchUi?: boolean
 }
 
 const EXPORTS = [
@@ -66,28 +147,142 @@ const EXPORTS = [
   'resetUnitboard', 'toggleUnitSelection', 'setUnitQty', 'toggleSelectAllTab', 'removeActiveUnitState', 'releaseCompletedTarget',
   'runPreset', 'debouncedUpdateAllPanels', 'getUnitboardSort', 'compareUnitForDisplay', 'compareUnitByChecklistPriority',
   'compareUnitByGradeName', 'getChecklistDepths', 'formatConditionText', 'normalizeSavedId', 'clean',
+  'unitSearchKeys', 'unitMatchIndex', 'pruneFavorites', 'toggleFavorite', 'restoreAllCompleted', 'getUnitboardVisibleItems',
+  'initializeFinalGoalPresets', 'isFinalGoalPreset', 'isTargetCoveredByHigherTarget', 'writeRuntimeStateEntry',
 ]
 
 const APP_TAIL = '    else startNexusApp();\n})();'
+const CHECKLIST_RETURN = '    return { completeGroup, completeUnit, renderChecklist, resetGroupCompleted, switchChecklistDetail, updateChecklist };'
+const CHECKLIST_INTERNALS = [
+  'getUnitCompletionState', 'applyCompletedUnit', 'getGroupCompletionIds', 'getChecklistDepths',
+  'getChecklistReasonDisplayEntries', 'getChecklistRecipeQuantity', 'updateGroupActionButtons',
+]
 
-function makeStubs(storage: Map<string, string>, toasts: [string, string][], rafQueue: (() => void)[]) {
-  const classList = { add() {}, remove() {}, toggle() {}, contains: () => false }
-  const document = {
-    readyState: 'complete',
-    addEventListener() {},
+interface FakeTimer {
+  id: number
+  due: number
+  seq: number
+  fn: (...args: unknown[]) => void
+  args: unknown[]
+}
+
+class FakeClock {
+  now = 0
+  private seq = 0
+  private nextId = 1
+  readonly timers = new Map<number, FakeTimer>()
+
+  setTimeout = (fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]): number => {
+    const id = this.nextId++
+    this.timers.set(id, { id, due: this.now + Math.max(0, Number(ms) || 0), seq: this.seq++, fn, args })
+    return id
+  }
+
+  clearTimeout = (id: unknown): void => {
+    this.timers.delete(Number(id))
+  }
+
+  /** Earliest timer due at or before `limit` (ties in scheduling order). */
+  next(limit = Infinity): FakeTimer | null {
+    let best: FakeTimer | null = null
+    for (const timer of this.timers.values()) {
+      if (timer.due > limit) continue
+      if (!best || timer.due < best.due || (timer.due === best.due && timer.seq < best.seq)) best = timer
+    }
+    return best
+  }
+
+  run(timer: FakeTimer): void {
+    this.timers.delete(timer.id)
+    this.now = Math.max(this.now, timer.due)
+    timer.fn(...timer.args)
+  }
+}
+
+function makeClassList() {
+  return { add() {}, remove() {}, toggle() {}, contains: () => false }
+}
+
+/** Element stub used by createElement and the search box stubs. */
+function makeElement(extra: Record<string, unknown> = {}) {
+  const attrs = new Map<string, string>()
+  const listeners = new Map<string, ((event: unknown) => void)[]>()
+  const element: Record<string, any> = {
+    id: '',
+    textContent: '',
+    hidden: false,
+    style: {},
+    dataset: {},
+    attrs,
+    listeners,
+    classList: makeClassList(),
+    children: [] as unknown[],
+    setAttribute(name: string, value: unknown) {
+      attrs.set(name, String(value))
+    },
+    getAttribute(name: string) {
+      return attrs.has(name) ? attrs.get(name)! : null
+    },
+    removeAttribute(name: string) {
+      attrs.delete(name)
+    },
+    addEventListener(type: string, fn: (event: unknown) => void) {
+      listeners.set(type, [...(listeners.get(type) ?? []), fn])
+    },
     removeEventListener() {},
-    getElementById: () => null,
+    appendChild() {},
+    replaceChildren(...nodes: unknown[]) {
+      element.children = nodes
+    },
+    closest(selector: string) {
+      return selector === '[role="option"]' && attrs.get('role') === 'option' ? element : null
+    },
     querySelector: () => null,
     querySelectorAll: () => [],
-    createElement: () => ({ style: {}, classList, setAttribute() {}, appendChild() {}, addEventListener() {} }),
-    documentElement: { classList, style: { setProperty() {}, removeProperty() {} }, dataset: {}, lang: 'ko' },
-    body: { classList },
+    blur() {},
+    focus() {},
+    ...extra,
+  }
+  return element
+}
+
+function makeStubs(
+  storage: Map<string, string>,
+  toasts: [string, string][],
+  rafQueue: (() => void)[],
+  documentListeners: Map<string, ((event: unknown) => void)[]>,
+  clock: FakeClock | null,
+  elements: Map<string, unknown>,
+  queryAll: Map<string, unknown[]>,
+) {
+  const groupButtons = new Map<string, unknown>()
+  const document = {
+    readyState: 'complete',
+    addEventListener(type: string, fn: (event: unknown) => void) {
+      documentListeners.set(type, [...(documentListeners.get(type) ?? []), fn])
+    },
+    removeEventListener() {},
+    getElementById: (id: string) => elements.get(id) ?? null,
+    // completeGroup() bails out without its button; a stub keeps the real two-click flow reachable.
+    querySelector(selector: string) {
+      const group = /\[data-action="completeGroup"\]\[data-level="([^"]*)"\]/.exec(selector)
+      if (!group) return null
+      const level = group[1]!
+      if (!groupButtons.has(level)) groupButtons.set(level, makeElement({ disabled: false, title: '' }))
+      return groupButtons.get(level)
+    },
+    querySelectorAll: (selector: string) => queryAll.get(selector) ?? [],
+    createElement: () => makeElement(),
+    createTreeWalker: () => ({ nextNode: () => null }),
+    documentElement: { classList: makeClassList(), style: { setProperty() {}, removeProperty() {} }, dataset: {}, lang: 'ko' },
+    head: { appendChild() {} },
+    body: { classList: makeClassList(), appendChild() {} },
     activeElement: null,
   }
   const context: Record<string, any> = {
     console,
-    setTimeout,
-    clearTimeout,
+    setTimeout: clock ? clock.setTimeout : setTimeout,
+    clearTimeout: clock ? clock.clearTimeout : clearTimeout,
     setInterval,
     clearInterval,
     URL,
@@ -106,6 +301,26 @@ function makeStubs(storage: Map<string, string>, toasts: [string, string][], raf
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
     addEventListener() {},
     removeEventListener() {},
+    dispatchEvent() {
+      return true
+    },
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    CustomEvent: class {
+      type: string
+      constructor(type: string) {
+        this.type = type
+      }
+    },
+    Event: class {
+      type: string
+      constructor(type: string) {
+        this.type = type
+      }
+    },
+    NodeFilter: { SHOW_ELEMENT: 1, SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
     NexusFeedback: { sync() {} },
     showToast: (message: string, type = 'ok') => void toasts.push([message, type]),
     NEXUS_RESPONSIVE: () => ({ bindSwipeEvents() {}, updatePivotColumns() {} }),
@@ -120,19 +335,73 @@ function makeStubs(storage: Map<string, string>, toasts: [string, string][], raf
   return context
 }
 
+function makeSearchUi(elements: Map<string, unknown>): LegacySearchUi {
+  const input = makeElement({ value: '' })
+  const list = makeElement({ hidden: true })
+  const button = makeElement()
+  elements.set('unitSearchInput', input)
+  elements.set('unitSearchSuggestions', list)
+  elements.set('btnRunUnitSearch', button)
+  const fire = (target: Record<string, any>, type: string, event: Record<string, unknown>) => {
+    for (const fn of (target.listeners as Map<string, ((event: unknown) => void)[]>).get(type) ?? []) fn(event)
+  }
+  const keyEvent = (key: string) => ({
+    key,
+    isComposing: false,
+    keyCode: 0,
+    preventDefault() {},
+    stopPropagation() {},
+  })
+  return {
+    input: input as LegacySearchUi['input'],
+    list: list as LegacySearchUi['list'],
+    type(value) {
+      input.value = value
+      fire(input, 'input', { target: input })
+    },
+    key(key) {
+      fire(input, 'keydown', keyEvent(key))
+    },
+    run() {
+      fire(button, 'click', { target: button })
+    },
+    options() {
+      return list.hidden ? [] : (list.children as { textContent: string }[]).map((option) => option.textContent)
+    },
+  }
+}
+
 /**
  * Boots the legacy nexus app with the given localStorage contents.
  * `view` sets the legacy `_currentViewMode` before the first update.
  */
-export function loadLegacyNexus(options: { storage?: Record<string, string>; view?: 'unitboard' | 'checklist' } = {}): LegacyRuntime {
+export function loadLegacyNexus(options: LegacyOptions = {}): LegacyRuntime {
   const storage = new Map<string, string>(Object.entries(options.storage ?? {}))
+  if (options.language) storage.set('nexusLanguage', options.language)
   const toasts: [string, string][] = []
   const rafQueue: (() => void)[] = []
-  const context = vm.createContext(makeStubs(storage, toasts, rafQueue))
+  const documentListeners = new Map<string, ((event: unknown) => void)[]>()
+  const clock = options.timers === 'fake' ? new FakeClock() : null
+  const elements = new Map<string, unknown>()
+  const queryAll = new Map<string, unknown[]>()
+  const search = options.searchUi ? makeSearchUi(elements) : null
+  const context = vm.createContext(makeStubs(storage, toasts, rafQueue, documentListeners, clock, elements, queryAll))
 
   const read = (file: string) => fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')
+  if (options.language) {
+    if (options.language === 'en') vm.runInContext(read('common/i18n-en.js'), context, { filename: 'common/i18n-en.js' })
+    vm.runInContext(read('common/i18n.js'), context, { filename: 'common/i18n.js' })
+  }
   vm.runInContext(read('nexus/data.js'), context, { filename: 'nexus/data.js' })
-  vm.runInContext(read('nexus/checklist.js'), context, { filename: 'nexus/checklist.js' })
+
+  let checklist = read('nexus/checklist.js')
+  if (!checklist.includes(CHECKLIST_RETURN)) throw new Error('legacy harness: nexus/checklist.js return changed; update CHECKLIST_RETURN')
+  checklist = checklist.replace(
+    CHECKLIST_RETURN,
+    `    window.__nxChecklist = { completeGroup, completeUnit, renderChecklist, resetGroupCompleted, switchChecklistDetail, updateChecklist, ${CHECKLIST_INTERNALS.join(', ')} };
+${CHECKLIST_RETURN}`,
+  )
+  vm.runInContext(checklist, context, { filename: 'nexus/checklist.js' })
 
   let app = read('nexus/app.js')
   if (!app.includes(APP_TAIL)) throw new Error('legacy harness: nexus/app.js tail changed; update APP_TAIL')
@@ -155,10 +424,82 @@ export function loadLegacyNexus(options: { storage?: Record<string, string>; vie
       for (const cb of batch) cb()
     }
   }
+  const dispatch = (type: string, event: Record<string, unknown>) => {
+    for (const fn of documentListeners.get(type) ?? []) fn(event)
+  }
+  const element = (dataset: Record<string, string>): FakeActionElement => {
+    const el: FakeActionElement = {
+      dataset,
+      closest(selector) {
+        if (selector === '[data-action]' || selector === `[data-action="${dataset.action}"]`) return el
+        if (selector === '.unit-card[data-action="toggleUnit"]' && dataset.action === 'toggleUnit') return el
+        return null
+      },
+      querySelector: () => null,
+    }
+    return el
+  }
+  const click = (dataset: Record<string, string>, { detail = 1, shiftKey = false }: ClickOptions = {}) => {
+    dispatch('click', {
+      type: 'click',
+      target: element(dataset),
+      detail,
+      shiftKey,
+      cancelable: true,
+      preventDefault() {},
+      stopPropagation() {},
+    })
+  }
+  const requireClock = (): FakeClock => {
+    if (!clock) throw new Error('legacy harness: fake timers are off (pass timers: "fake")')
+    return clock
+  }
+  const runNextTimer = () => {
+    const fake = requireClock()
+    const timer = fake.next()
+    if (!timer) return false
+    fake.run(timer)
+    flush()
+    return true
+  }
+  const advanceTime = (ms: number) => {
+    const fake = requireClock()
+    const target = fake.now + ms
+    for (let timer = fake.next(target); timer; timer = fake.next(target)) {
+      fake.run(timer)
+      flush()
+    }
+    fake.now = target
+  }
+
   const nx = (context as any).__nx as LegacyNexus
   if (options.view) nx.eval(`_currentViewMode = ${JSON.stringify(options.view)}`)
   flush()
-  return { nx, flush, storage, toasts, context }
+  return {
+    nx,
+    checklist: (context as any).__nxChecklist as LegacyChecklist,
+    flush,
+    pendingFrames: () => rafQueue.length,
+    storage,
+    toasts,
+    context,
+    dispatch,
+    click,
+    element,
+    advanceTime,
+    runNextTimer,
+    pendingTimers: () => requireClock().timers.size,
+    i18n: options.language ? ((context as any).nexusI18n ?? null) : null,
+    search,
+    stubElement(id) {
+      const element = makeElement()
+      elements.set(id, element)
+      return element
+    },
+    stubQueryAll(selector, list) {
+      queryAll.set(selector, list)
+    },
+  }
 }
 
 /** Plain-object view of a legacy Map (VM realm) for deep equality checks. */
